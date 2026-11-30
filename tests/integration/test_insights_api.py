@@ -47,7 +47,7 @@ def test_insights_endpoint_returns_deterministic_plain_language_findings(client:
     assert first.headers["content-type"].startswith("application/json")
     body = first.json()
     assert body["dataset_id"] == dataset_id
-    assert body["method_version"] == "1.0"
+    assert body["method_version"] == "1.1"
     assert body["rows_examined"] == 40 and body["sampled"] is False and body["partial"] is False
     found = {item["code"] for item in body["items"]}
     assert {"IDENTIFIER_COLUMN", "MISSING_VALUES", "OUTLIERS", "GROUP_DIFFERENCE"} <= found
