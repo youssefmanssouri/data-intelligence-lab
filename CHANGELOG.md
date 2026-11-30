@@ -1,5 +1,24 @@
 # Release notes
 
+## 1.5.0 — 30 November 2026
+
+### More accurate insights, tested on real data
+The insight rules were run on 10 public datasets (cars, diamonds, movies, mpg, penguins, Seattle weather, stocks, NYC taxis, tips, Titanic) and every finding was read. Three kinds of misleading finding are fixed:
+
+- **No ratios for temperatures or other values that can go negative.** "temp_min is 17.7x higher for sun than snow" is meaningless in Celsius, so group differences now need a column with a true zero.
+- **No "outliers" in small counts.** A party of 6 or 6 taxi passengers is not unusual. In a column with fewer than 10 distinct values, only a value that occurs once can be an outlier, so a single typo such as 999 among a few prices is still reported.
+- **No skew claim when the average barely moves.** "mean 3, median 2.9" is no longer reported; the gap must be at least 5%.
+
+Across the 10 files, 8 misleading findings disappeared and every finding judged correct was kept. Rule set version 1.2. Details and the dataset list are in [docs/INSIGHTS.md](docs/INSIGHTS.md).
+
+### Verification
+The release build installs the published 1.4.0, creates a dataset with it, upgrades to 1.5.0 in place, and checks that the dataset is still served, gets insights and is unchanged on disk.
+
+### Release files
+| File | SHA-256 |
+|---|---|
+| `DataIntelligenceLab-Setup-1.5.0.exe` | *recorded after the release build* |
+
 ## 1.4.0 — 30 November 2026
 
 ### New: export the findings

@@ -6,7 +6,7 @@ The findings are **rule-based and deterministic**:
 - Every finding comes from a fixed rule with a fixed threshold, listed below.
 - There is no AI model, no randomness and no network access.
 - The same file always gives the same findings, on any PC.
-- The rule set has a version, currently `1.1` (1.3.0 added `NUMBERS_AS_TEXT`), shown under the panel. Any change to a rule or threshold changes that version.
+- The rule set has a version, currently `1.2` (1.3.0 added `NUMBERS_AS_TEXT`; 1.5.0 tightened three rules after testing on public datasets), shown under the panel. Any change to a rule or threshold changes that version.
 
 The code is in [`core/insights.py`](../core/insights.py), and every rule has a unit test in [`tests/unit/test_insights.py`](../tests/unit/test_insights.py).
 
@@ -53,15 +53,15 @@ Findings are listed by severity, then by strength. At most 25 are returned; the 
 | `DUPLICATE_ROWS` | Some rows are exact copies of others. | medium; high from 10% |
 | `CONSTANT_COLUMN` | Every filled row has the same value. | medium |
 | `IDENTIFIER_COLUMN` | An integer or text column is unique in every row, in a dataset of at least 10 rows. | info |
-| `OUTLIERS` | Values fall outside Tukey's fences (more than 1.5 × the interquartile range beyond the middle half), with at least 8 values. | info; medium when at least 1% of values |
+| `OUTLIERS` | Values fall outside Tukey's fences (more than 1.5 × the interquartile range beyond the middle half), with at least 8 values. In a column with fewer than 10 distinct values, only a value that occurs once can be an outlier: a party of 6 that occurs 4 times is ordinary, a single 999 among three price levels is not. | info; medium when at least 1% of values |
 | `SEPARATE_VALUE_GROUP` | More than 10% of values are beyond the fences. That many usually means a long tail or two kinds of rows (two price levels, for example), not errors. | info |
-| `SKEWED_DISTRIBUTION` | Sample skewness \|g1\| ≥ 1, with at least 20 values and 10 distinct values. Coarse data such as 1–5 ratings is skipped. | info |
+| `SKEWED_DISTRIBUTION` | Sample skewness \|g1\| ≥ 1, with at least 20 values and 10 distinct values. Coarse data such as 1–5 ratings is skipped, and so is a skew that barely moves the average (mean within 5% of the median, unless the median is 0). | info |
 | `DATE_RANGE` | A date or timestamp column has values; states its first and last date. | info |
 | `DATE_GAP` | The largest gap between consecutive dates is at least 7 days and more than 5 × the typical step, with at least 7 distinct dates. | medium |
 | `DOMINANT_CATEGORY` | One value makes up at least 80% of a text column with 2–50 distinct values and at least 10 filled rows. | info |
 | `NUMBERS_AS_TEXT` | A text column has at least 10 filled values, at least 80% of them parse as finite numbers, and at least 1 does not (for example `1,200`, `12 kg` or `TBD`). Up to 3 blocking values are quoted; `nan` and `inf` do not count as numbers. Codes such as postal codes are often correctly text, and the finding says so. | medium |
 | `CORRELATION` | Two numeric columns have Pearson \|r\| ≥ 0.70 over at least 10 rows. At most 25 columns are compared (300 pairs), and the strongest 5 are reported. | info |
-| `GROUP_DIFFERENCE` | For a category column (2–20 groups with at least 5 rows each) and a positive numeric column, the highest group's **median and mean** are both at least 2 × the lowest group's. The best 3 are reported. | info |
+| `GROUP_DIFFERENCE` | For a category column (2–20 groups with at least 5 rows each) and a numeric column with no negative values (a ratio needs a true zero, so temperatures are skipped), the highest group's **median and mean** are both at least 2 × the lowest group's. The best 3 are reported. | info |
 
 ### Why some rules are stricter than they first look
 
@@ -69,6 +69,16 @@ These checks were added after testing on realistic data, where the simpler versi
 - **Group differences need both the median and the mean.** With medians alone, a discount column that only takes 0, 5, 10 and 15 showed a "2x" difference by chance. With means alone, a single extreme row could make one region look higher.
 - **Skewness is computed from the values, not from mean minus median.** For 3–5 ratings the median is always a whole number, which made left-skewed ratings look right-skewed.
 - **A large share beyond the fences is not called "outliers".** A price column with two regional price levels had 21% of its values "outside the range". It is reported as a separate group instead.
+
+### Tested on public datasets (1.5.0)
+
+Rule set 1.2 was checked against 10 well-known public datasets, reading every finding: cars, diamonds (53,940 rows, sampled), movies, mpg, penguins, Seattle weather, stocks, NYC taxis, tips and Titanic. Most findings were correct and useful, for example Titanic's 77% missing `deck` and 107 duplicated rows, or taxi distance by borough. Three kinds were misleading and are fixed:
+
+- **Ratios of temperatures:** "temp_min is 17.7x higher for sun than snow". Celsius has no true zero, so a group difference now needs a column that never goes negative.
+- **Outliers in small counts:** a party of 6 (tips), 6 taxi passengers or 8 siblings (Titanic) were called "unusually high". In a column with fewer than 10 distinct values, only a value that occurs once can now be an outlier, so a single typo among a few price levels is still caught.
+- **Skew with no visible effect:** "tip is skewed (mean 3, median 2.9)". The mean must now differ from the median by at least 5%.
+
+Across the 10 files this removed 8 findings (111 to 105 total, with one correct finding that had been cut by the 25-finding cap now shown). Each case has a regression test.
 
 ## Wording
 

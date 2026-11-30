@@ -333,3 +333,39 @@ def test_single_blocking_value_reads_correctly_and_examples_stay_unambiguous():
     item = by_code(run([col("p", "string", total=22, distinct=22)], {"p": many}), "NUMBERS_AS_TEXT")[0]
     assert item["evidence"]["examples"] == "1,200 | 12 kg"
     assert "2 values such as '1,200' and '12 kg' stop it" in item["title"]
+
+
+# ---------------------------------------------------------------- lessons from real public datasets
+
+def test_no_ratio_between_groups_for_columns_that_can_be_negative():
+    # Seattle weather: temperatures in Celsius have an arbitrary zero, so "17.7x warmer" is meaningless.
+    weather = ["sun"] * 10 + ["snow"] * 10
+    # Both group medians and means are positive; the column still has a negative day (in 'sun').
+    temp = [10.0, 11.0, 12.0, 10.5, 11.5, 12.5, 10.0, 11.0, 12.0, -2.0] + [0.6, 0.5, 0.7, 0.6, 0.6, 0.6, 0.4, 0.8, 0.6, 0.6]
+    result = run([col("weather", "string", distinct=2), col("temp_min")], {"weather": weather, "temp_min": temp}, row_count=20)
+    assert by_code(result, "GROUP_DIFFERENCE") == []
+
+
+def test_small_counts_are_not_called_outliers():
+    # tips.csv party size / taxi passengers: a party of 6 is ordinary, not "unusually high".
+    size = [2] * 150 + [3] * 40 + [4] * 35 + [1] * 4 + [5] * 5 + [6] * 4
+    result = run([col("size", "integer", total=238, distinct=6)], {"size": size}, row_count=238)
+    assert by_code(result, "OUTLIERS") == [] and by_code(result, "SEPARATE_VALUE_GROUP") == []
+
+
+def test_skew_needs_a_visible_gap_between_mean_and_median():
+    # tips.csv 'tip': skewness passes but mean 3.0 vs median 2.9 pulls nothing in practice.
+    tips = [2.9] * 60 + [2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 3.0, 3.1, 3.2, 3.3] + [10.0, 9.0]
+    result = run([col("tip")], {"tip": tips})
+    assert by_code(result, "SKEWED_DISTRIBUTION") == []
+    # A zero median (precipitation: most days dry) still reports a real skew.
+    rain = [0.0] * 60 + [0.3, 0.5, 1.0, 2.0, 3.0, 5.0, 8.0, 13.0, 21.0, 34.0, 55.0, 0.8]
+    assert by_code(run([col("rain")], {"rain": rain}), "SKEWED_DISTRIBUTION") != []
+
+
+def test_a_single_typo_among_few_price_levels_is_still_an_outlier():
+    prices = [9.99] * 20 + [19.99] * 15 + [29.99] * 10 + [999.0]
+    item = by_code(run([col("price", total=46, distinct=4)], {"price": prices}, row_count=46), "OUTLIERS")[0]
+    assert item["evidence"]["above_fence"] == 1
+    assert item["evidence"]["most_extreme"] == 999.0
+    assert item["detail"].startswith("The other values lie between 9.99 and 29.99;")
