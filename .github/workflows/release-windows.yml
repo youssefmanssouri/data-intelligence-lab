@@ -260,6 +260,8 @@ jobs:
 
       - name: Check the files against SHA256SUMS.txt and record the machine
         shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
           $ErrorActionPreference = "Stop"
           $out = "$env:RUNNER_TEMP\release-out"
@@ -269,7 +271,8 @@ jobs:
             $actual = (Get-FileHash (Join-Path $out $name) -Algorithm SHA256).Hash.ToLowerInvariant()
             if ($actual -ne $hash) { throw "$name does not match SHA256SUMS.txt" }
           }
-          $setup = "DataIntelligenceLab-Setup-${{ inputs.version }}.exe"
+          if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$') { throw "version must look like 1.2.3" }
+          $setup = "DataIntelligenceLab-Setup-$env:VERSION.exe"
           "SETUP_NAME=$setup" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           # The tests compare the installed files with the bundle manifest shipped in the release files.
           New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\bundle-manifest" | Out-Null
@@ -289,6 +292,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          NEW_VERSION: ${{ inputs.version }}
         run: |
           $ErrorActionPreference = "Stop"
           $old = "$env:RUNNER_TEMP\upgrade-from"
@@ -297,7 +301,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "could not download $env:UPGRADE_FROM_SETUP" }
           $hash = (Get-FileHash (Join-Path $old $env:UPGRADE_FROM_SETUP) -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($hash -ne $env:UPGRADE_FROM_SHA256) { throw "published installer hash $hash does not match the recorded $env:UPGRADE_FROM_SHA256" }
-          python packaging/test_upgrade.py --old-setup (Join-Path $old $env:UPGRADE_FROM_SETUP) --old-version $env:UPGRADE_FROM_VERSION --new-setup "$env:RUNNER_TEMP\release-out\$env:SETUP_NAME" --new-version "${{ inputs.version }}" --bundle "$env:RUNNER_TEMP\bundle-manifest" --work-dir "$env:RUNNER_TEMP\upgrade-2025" --evidence "$env:RUNNER_TEMP\evidence-2025\upgrade-test-server2025.json"
+          python packaging/test_upgrade.py --old-setup (Join-Path $old $env:UPGRADE_FROM_SETUP) --old-version $env:UPGRADE_FROM_VERSION --new-setup "$env:RUNNER_TEMP\release-out\$env:SETUP_NAME" --new-version "$env:NEW_VERSION" --bundle "$env:RUNNER_TEMP\bundle-manifest" --work-dir "$env:RUNNER_TEMP\upgrade-2025" --evidence "$env:RUNNER_TEMP\evidence-2025\upgrade-test-server2025.json"
           if ($LASTEXITCODE -ne 0) { throw "upgrade test failed on Server 2025 ($LASTEXITCODE)" }
 
       - name: Upload the Server 2025 evidence
@@ -344,13 +348,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
+          REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
         run: |
           set -euo pipefail
-          if [ -n "${{ inputs.reuse_run_id }}" ]; then
+          if [ -n "$REUSE_RUN_ID" ]; then
+            [[ "$REUSE_RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::reuse_run_id must be a run number"; exit 1; }
             # A reused build must also have passed on Windows Server 2025 in its own run.
-            verified=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/${{ inputs.reuse_run_id }}/jobs" --paginate \
+            verified=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSE_RUN_ID/jobs" --paginate \
               --jq '.jobs[] | select(.name == "Verify the built installer on Windows Server 2025") | .conclusion')
-            [ "$verified" = "success" ] || { echo "::error::Run ${{ inputs.reuse_run_id }} has no passing Windows Server 2025 verification (got '${verified}')"; exit 1; }
+            [ "$verified" = "success" ] || { echo "::error::Run $REUSE_RUN_ID has no passing Windows Server 2025 verification (got '${verified}')"; exit 1; }
           fi
           cd release-out
           tr -d '\r' < SHA256SUMS.txt | sed '1s/^\xEF\xBB\xBF//' | sha256sum -c -
