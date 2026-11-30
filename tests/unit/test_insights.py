@@ -285,3 +285,51 @@ def test_group_difference_ignores_median_flips_on_discrete_values():
     a = [10] * 11 + [5] * 9  # median 10, mean 7.75
     result = run([col("g", "string", distinct=2), col("discount")], {"g": groups, "discount": a + b}, row_count=40)
     assert by_code(result, "GROUP_DIFFERENCE") == []
+
+
+# ---------------------------------------------------------------- numbers stored as text
+
+def test_numbers_stored_as_text_are_reported():
+    values = [str(i) for i in range(18)] + ["1,200", "12 kg"]  # 18 of 20 parse as numbers
+    result = run([col("price", "string", total=20, distinct=20)], {"price": values}, row_count=20)
+    item = by_code(result, "NUMBERS_AS_TEXT")[0]
+    assert item["severity"] == "medium"
+    assert item["evidence"]["numeric_share"] == 0.9
+    assert item["evidence"]["non_numeric_values"] == 2
+    assert "'1,200'" in item["title"] and "'12 kg'" in item["title"]
+    assert "90%" in item["title"]
+
+
+def test_mostly_text_column_is_not_reported():
+    values = [str(i) for i in range(10)] + [f"item {i}" for i in range(10)]  # 50% numbers
+    assert by_code(run([col("c", "string", total=20, distinct=20)], {"c": values}), "NUMBERS_AS_TEXT") == []
+
+
+def test_nan_and_inf_do_not_count_as_numbers():
+    values = [str(i) for i in range(8)] + ["nan", "inf", "-inf", "NaN"]  # only 8 of 12 are real numbers
+    assert by_code(run([col("c", "string", total=12, distinct=12)], {"c": values}), "NUMBERS_AS_TEXT") == []
+
+
+def test_fully_numeric_text_and_small_columns_are_not_reported():
+    codes = [f"{i:05d}" for i in range(20)]  # postal codes: all parse, nothing blocks them
+    assert by_code(run([col("zip", "string", total=20, distinct=20)], {"zip": codes}), "NUMBERS_AS_TEXT") == []
+    few = [str(i) for i in range(8)] + ["x"]  # only 9 non-empty values
+    assert by_code(run([col("c", "string", total=9, distinct=9)], {"c": few}), "NUMBERS_AS_TEXT") == []
+
+
+def test_empty_strings_are_ignored_and_examples_are_capped():
+    values = [str(i) for i in range(40)] + ["", "", ""] + ["a1", "b2", "c3", "d4"]
+    item = by_code(run([col("c", "string", total=47, distinct=44)], {"c": values}), "NUMBERS_AS_TEXT")[0]
+    assert item["evidence"]["values_checked"] == 44
+    assert item["evidence"]["non_numeric_values"] == 4
+    assert item["title"].count("'") == 2 + 3 * 2  # the column name plus three examples
+
+
+def test_single_blocking_value_reads_correctly_and_examples_stay_unambiguous():
+    values = [str(i) for i in range(20)] + ["ABC12"]
+    item = by_code(run([col("zip", "string", total=21, distinct=21)], {"zip": values}), "NUMBERS_AS_TEXT")[0]
+    assert "the value 'ABC12' stops it from being treated as numeric" in item["title"]
+    many = [str(i) for i in range(20)] + ["1,200", "12 kg"]
+    item = by_code(run([col("p", "string", total=22, distinct=22)], {"p": many}), "NUMBERS_AS_TEXT")[0]
+    assert item["evidence"]["examples"] == "1,200 | 12 kg"
+    assert "2 values such as '1,200' and '12 kg' stop it" in item["title"]

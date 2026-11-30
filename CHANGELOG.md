@@ -1,5 +1,25 @@
 # Release notes
 
+## 1.3.0 — 30 November 2026
+
+### New rule: numbers stored as text
+"What this data says" now reports text columns that are almost entirely numbers, for example:
+
+> 'price' is stored as text, but 95% of its values are numbers; 3 values such as '1,200', '12 kg' and 'TBD' stop it from being treated as numeric.
+
+A single value like `1,200` or `12 kg` makes the whole column text, so it gets no averages, outliers or correlations. The finding names the values to clean. It also notes that codes, such as postal codes, are often correctly stored as text.
+
+- The rule fires when a text column has at least 10 filled values, at least 80% of them are finite numbers, and at least one is not. `nan` and `inf` are not counted as numbers.
+- The rule set version is now 1.1 (14 rules). The other rules are unchanged. "Show the numbers" lists the share of numeric values, the counts and the examples.
+
+### Verification
+The release build installs the published 1.2.0, creates a dataset with it, upgrades to 1.3.0 in place, and checks that the dataset is still served, gets insights and is unchanged on disk.
+
+### Release files
+| File | SHA-256 |
+|---|---|
+| `DataIntelligenceLab-Setup-1.3.0.exe` | *recorded after the release build* |
+
 ## 1.2.0 — 30 November 2026
 
 ### New: see the numbers behind each finding

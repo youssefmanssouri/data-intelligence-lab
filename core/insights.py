@@ -26,7 +26,7 @@ import math
 import time
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-METHOD_VERSION = "1.0"
+METHOD_VERSION = "1.1"
 
 # ---------------------------------------------------------------------------
 # Thresholds (documented in docs/INSIGHTS.md; changing one changes METHOD_VERSION)
@@ -43,6 +43,9 @@ SKEW_MIN_DISTINCT = 10       # ratings and small counts are too coarse for a ske
 SKEW_THRESHOLD = 1.0         # sample (Fisher-Pearson) skewness g1
 CATEGORY_MAX_DISTINCT = 50   # a text column is treated as categorical up to 50 values
 DOMINANT_SHARE = 0.80
+NUMERIC_TEXT_SHARE = 0.80    # a text column is "numbers stored as text" from 80% numeric values
+NUMERIC_TEXT_MIN_VALUES = 10
+NUMERIC_TEXT_EXAMPLES = 3
 DATE_MIN_DISTINCT = 7        # date-gap rule needs at least 7 distinct dates
 DATE_GAP_MIN_DAYS = 7
 DATE_GAP_FACTOR = 5          # a gap is reported when > 5x the typical step
@@ -297,6 +300,43 @@ def _rule_skew(name: str, values: Sequence[Any]) -> List[Dict[str, Any]]:
         rank=abs(g1))]
 
 
+def _parses_as_number(text: str) -> bool:
+    try:
+        return math.isfinite(float(text))
+    except ValueError:
+        return False  # "1,200", "12 kg", "n/a" ...
+
+
+def _rule_numbers_as_text(name: str, values: Sequence[Any]) -> List[Dict[str, Any]]:
+    present = [v.strip() for v in values if isinstance(v, str) and v.strip()]
+    n = len(present)
+    if n < NUMERIC_TEXT_MIN_VALUES:
+        return []
+    blocking = [v for v in present if not _parses_as_number(v)]
+    share = (n - len(blocking)) / n
+    if not blocking or share < NUMERIC_TEXT_SHARE:
+        return []
+    examples: List[str] = []
+    for v in blocking:  # first distinct examples, in file order
+        if v[:30] not in examples:
+            examples.append(v[:30])
+        if len(examples) == NUMERIC_TEXT_EXAMPLES:
+            break
+    shown = " and ".join(", ".join(f"'{e}'" for e in examples).rsplit(", ", 1))
+    count = len(blocking)
+    return [_insight(
+        "NUMBERS_AS_TEXT", "medium",
+        f"'{name}' is stored as text, but {fmt_pct(share)} of its values are numbers; "
+        + (f"the value {shown} stops" if count == 1 else f"{fmt_number(count)} values such as {shown} stop")
+        + " it from being treated as numeric.",
+        "Text columns get no averages, outliers or correlations. If the column holds amounts, clean those values "
+        "(thousands separators, units, notes) and import it again. If it holds codes, such as postal codes or "
+        "IDs, text is correct.",
+        [name], {"numeric_share": round(share, 4), "non_numeric_values": count, "values_checked": n,
+                 "examples": " | ".join(examples)},
+        rank=share)]
+
+
 def _rule_dominant_category(name: str, values: Sequence[Any]) -> List[Dict[str, Any]]:
     present = [v for v in values if v is not None and v != ""]
     if len(present) < 10:
@@ -473,6 +513,7 @@ def generate_insights(
             items += _rule_skew(name, values[name])
         elif c.get("inferred_type") == "string":
             items += _rule_dominant_category(name, values[name])
+            items += _rule_numbers_as_text(name, values[name])
         elif c.get("inferred_type") in ("date", "datetime"):
             items += _rule_date_gaps(name, values[name])
     if not budget.spent():
