@@ -130,10 +130,14 @@ Write-Host "$($Evidence.os.Family) build $($cv.CurrentBuild).$($cv.UBR) ($($cv.D
 try { & {
     # --- Kit integrity ------------------------------------------------------------
     Add-Check "setup-present" (Test-Path $Setup) $Setup
-    $sums = Join-Path $PSScriptRoot "SHA256SUMS"
+    # The kit ships SHA256SUMS; a GitHub release ships SHA256SUMS.txt. Accept either, next to the setup or the script.
+    $sums = @(
+        (Join-Path $PSScriptRoot "SHA256SUMS"), (Join-Path $PSScriptRoot "SHA256SUMS.txt"),
+        (Join-Path (Split-Path $Setup -Parent) "SHA256SUMS"), (Join-Path (Split-Path $Setup -Parent) "SHA256SUMS.txt")
+    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
     $actual = (Get-FileHash $Setup -Algorithm SHA256).Hash.ToLowerInvariant()
     $expected = $null
-    if (Test-Path $sums) {
+    if ($sums) {
         $line = Get-Content $sums | Where-Object { $_ -match [regex]::Escape((Split-Path $Setup -Leaf)) } | Select-Object -First 1
         if ($line) { $expected = ($line -split '\s+')[0].ToLowerInvariant() }
     }
