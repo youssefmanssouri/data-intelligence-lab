@@ -6,7 +6,7 @@ The findings are **rule-based and deterministic**:
 - Every finding comes from a fixed rule with a fixed threshold, listed below.
 - There is no AI model, no randomness and no network access.
 - The same file always gives the same findings, on any PC.
-- The rule set has a version, currently `1.0`, shown under the panel. Any change to a rule or threshold changes that version.
+- The rule set has a version, currently `1.1` (1.3.0 added `NUMBERS_AS_TEXT`), shown under the panel. Any change to a rule or threshold changes that version.
 
 The code is in [`core/insights.py`](../core/insights.py), and every rule has a unit test in [`tests/unit/test_insights.py`](../tests/unit/test_insights.py).
 
@@ -51,6 +51,7 @@ Findings are listed by severity, then by strength. At most 25 are returned; the 
 | `DATE_RANGE` | A date or timestamp column has values; states its first and last date. | info |
 | `DATE_GAP` | The largest gap between consecutive dates is at least 7 days and more than 5 × the typical step, with at least 7 distinct dates. | medium |
 | `DOMINANT_CATEGORY` | One value makes up at least 80% of a text column with 2–50 distinct values and at least 10 filled rows. | info |
+| `NUMBERS_AS_TEXT` | A text column has at least 10 filled values, at least 80% of them parse as finite numbers, and at least 1 does not (for example `1,200`, `12 kg` or `TBD`). Up to 3 blocking values are quoted; `nan` and `inf` do not count as numbers. Codes such as postal codes are often correctly text, and the finding says so. | medium |
 | `CORRELATION` | Two numeric columns have Pearson \|r\| ≥ 0.70 over at least 10 rows. At most 25 columns are compared (300 pairs), and the strongest 5 are reported. | info |
 | `GROUP_DIFFERENCE` | For a category column (2–20 groups with at least 5 rows each) and a positive numeric column, the highest group's **median and mean** are both at least 2 × the lowest group's. The best 3 are reported. | info |
 
