@@ -1,0 +1,164 @@
+name: Windows 11 verification of a published release
+
+# Verifies a PUBLISHED release (the exact installer users download) on a GitHub-hosted
+# Windows 11 client machine. GitHub's hosted Windows 11 runner is ARM64: Windows runs this
+# x64 application through its built-in x64 emulation. This is a real Windows 11 client
+# (client edition, user profiles, SmartScreen policy), not x64 hardware.
+#
+# The Visual C++ Redistributable (x64) is the documented user prerequisite; this workflow
+# installs it on the disposable runner when it is missing, exactly as INSTALL.md step 2 asks
+# a user to. The application itself never downloads it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Published release to verify (for example v1.5.0)"
+        required: true
+        default: "v1.5.0"
+        type: string
+      upgrade_from:
+        description: "Earlier published release to upgrade from (for example v1.4.0)"
+        required: true
+        default: "v1.4.0"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  windows11:
+    name: Published ${{ inputs.tag }} on Windows 11 (admin, standard user, upgrade)
+    runs-on: windows-11-arm
+    timeout-minutes: 90
+    env:
+      TAG: ${{ inputs.tag }}
+      UPGRADE_FROM: ${{ inputs.upgrade_from }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Set up Python 3.14.10 (test driver only; the app uses its bundled runtime)
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.14.10"
+
+      - name: Validate inputs and record the machine
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($t in @($env:TAG, $env:UPGRADE_FROM)) {
+            if ($t -notmatch '^v\d+\.\d+\.\d+$') { throw "tags must look like v1.2.3, got '$t'" }
+          }
+          $cv = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+          "OS: $($cv.ProductName) $($cv.DisplayVersion) build $($cv.CurrentBuild).$($cv.UBR) ($($cv.InstallationType), $($cv.EditionID))"
+          "CPU architecture: $env:PROCESSOR_ARCHITECTURE"
+          if ($cv.InstallationType -ne "Client") { throw "expected a Windows client edition, got $($cv.InstallationType)" }
+          if ([int]$cv.CurrentBuild -lt 22000) { throw "expected Windows 11 (build 22000 or later), got $($cv.CurrentBuild)" }
+          "SETUP_NAME=DataIntelligenceLab-Setup-$($env:TAG.Substring(1)).exe" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "OLD_SETUP_NAME=DataIntelligenceLab-Setup-$($env:UPGRADE_FROM.Substring(1)).exe" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Prerequisite - Microsoft Visual C++ Redistributable (x64) 14.44 or later
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $key = "HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64"
+          function Get-Vc { if (Test-Path $key) { Get-ItemProperty $key } }
+          $vc = Get-Vc
+          if ($vc -and $vc.Installed -eq 1 -and ($vc.Major -gt 14 -or ($vc.Major -eq 14 -and $vc.Minor -ge 44))) {
+            "VC++ x64 runtime already present: $($vc.Major).$($vc.Minor).$($vc.Bld)"
+          } else {
+            "VC++ x64 runtime missing or older than 14.44; installing it as INSTALL.md step 2 describes."
+            $exe = Join-Path $env:RUNNER_TEMP "vc_redist.x64.exe"
+            Invoke-WebRequest -Uri "https://aka.ms/vs/17/release/vc_redist.x64.exe" -OutFile $exe
+            $sig = Get-AuthenticodeSignature $exe
+            if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") {
+              throw "vc_redist.x64.exe is not validly signed by Microsoft ($($sig.Status))"
+            }
+            $p = Start-Process $exe -ArgumentList "/install", "/quiet", "/norestart" -Wait -PassThru
+            if ($p.ExitCode -notin 0, 3010) { throw "vc_redist.x64.exe exited $($p.ExitCode)" }
+            $vc = Get-Vc
+            if (-not $vc) { throw "VC++ x64 runtime still not registered after install" }
+            "VC++ x64 runtime installed: $($vc.Major).$($vc.Minor).$($vc.Bld)"
+          }
+
+      - name: Download the published installers and check them against SHA256SUMS.txt
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          function Get-Release([string]$Tag, [string]$Dir) {
+            New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+            gh release download $Tag --repo $env:GITHUB_REPOSITORY --dir $Dir --pattern "DataIntelligenceLab-Setup-*.exe" --pattern "SHA256SUMS.txt" --pattern "bundle-manifest.json"
+            if ($LASTEXITCODE -ne 0) { throw "could not download $Tag" }
+            foreach ($line in Get-Content (Join-Path $Dir "SHA256SUMS.txt")) {
+              if (-not $line.Trim()) { continue }
+              $hash, $name = $line.Trim() -split "\s+", 2
+              $path = Join-Path $Dir $name
+              if (-not (Test-Path $path)) { continue }  # evidence files are not downloaded
+              $actual = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($actual -ne $hash) { throw "$Tag $name does not match SHA256SUMS.txt" }
+              "$Tag $name sha256 $actual OK"
+            }
+          }
+          Get-Release $env:TAG "C:\dil-shared\kit"
+          Get-Release $env:UPGRADE_FROM "C:\dil-shared\old"
+          New-Item -ItemType Directory -Force -Path C:\dil-shared\bundle | Out-Null
+          Copy-Item C:\dil-shared\kit\bundle-manifest.json C:\dil-shared\bundle\manifest.json
+          # The verification kit, as shipped in packaging\clean-machine.
+          Copy-Item packaging\clean-machine\Verify-DataIntelligenceLab.ps1, packaging\smoke_test_bundle.py, packaging\build_runtime_bundle.py C:\dil-shared\kit
+
+      - name: Installer lifecycle as administrator
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python packaging/test_installer.py --setup "C:\dil-shared\kit\$env:SETUP_NAME" --bundle C:\dil-shared\bundle --work-dir "$env:RUNNER_TEMP\admin-lifecycle" --evidence C:\dil-shared\admin-lifecycle.json
+          if ($LASTEXITCODE -ne 0) { throw "admin lifecycle failed ($LASTEXITCODE)" }
+
+      - name: Verification kit as a standard user (non-interactive)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          @"
+          & 'C:\dil-shared\kit\Verify-DataIntelligenceLab.ps1' -Setup 'C:\dil-shared\kit\$env:SETUP_NAME' -SkipInteractive
+          `$code = `$LASTEXITCODE
+          Copy-Item "`$([Environment]::GetFolderPath('Desktop'))\dil-verification-*.json" 'C:\dil-shared\' -ErrorAction SilentlyContinue
+          exit `$code
+          "@ | Set-Content C:\dil-shared\std-kit.ps1 -Encoding UTF8
+          & .github\scripts\Invoke-AsStandardUser.ps1 -ScriptPath C:\dil-shared\std-kit.ps1 -Name std-kit -TimeoutMinutes 20
+          if ($LASTEXITCODE -ne 0) { throw "kit failed as a standard user ($LASTEXITCODE)" }
+          $ev = Get-ChildItem C:\dil-shared\dil-verification-*.json | Select-Object -First 1 | Get-Content -Raw | ConvertFrom-Json
+          "kit result: $($ev.result), phase $($ev.phase), account $($ev.account.User) elevated=$($ev.account.IsElevated), OS build $($ev.os.CurrentBuild)"
+          if ($ev.result -ne "PASS" -or $ev.phase -ne 2 -or $ev.account.IsElevated) { throw "unexpected kit evidence" }
+
+      - name: Installer lifecycle as a standard user
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Copy-Item -Recurse packaging C:\dil-shared\packaging -Force
+          $py = Join-Path $env:pythonLocation "python.exe"
+          @"
+          & '$py' 'C:\dil-shared\packaging\test_installer.py' --setup 'C:\dil-shared\kit\$env:SETUP_NAME' --bundle 'C:\dil-shared\bundle' --work-dir 'C:\dil-shared\std-lifecycle' --expect-standard-user --evidence 'C:\dil-shared\std-lifecycle.json'
+          exit `$LASTEXITCODE
+          "@ | Set-Content C:\dil-shared\std-lifecycle.ps1 -Encoding UTF8
+          & .github\scripts\Invoke-AsStandardUser.ps1 -ScriptPath C:\dil-shared\std-lifecycle.ps1 -Name std-lifecycle -TimeoutMinutes 25
+          if ($LASTEXITCODE -ne 0) { throw "lifecycle failed as a standard user ($LASTEXITCODE)" }
+
+      - name: Upgrade in place from the published ${{ inputs.upgrade_from }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python packaging/test_upgrade.py --old-setup "C:\dil-shared\old\$env:OLD_SETUP_NAME" --old-version $env:UPGRADE_FROM.Substring(1) --new-setup "C:\dil-shared\kit\$env:SETUP_NAME" --new-version $env:TAG.Substring(1) --bundle C:\dil-shared\bundle --work-dir "$env:RUNNER_TEMP\upgrade" --evidence C:\dil-shared\upgrade-test.json
+          if ($LASTEXITCODE -ne 0) { throw "upgrade test failed ($LASTEXITCODE)" }
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: windows11-evidence-${{ inputs.tag }}
+          path: |
+            C:\dil-shared\*.json
+            C:\dil-shared\*.log
+          retention-days: 30
+          if-no-files-found: warn
