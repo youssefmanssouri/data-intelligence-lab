@@ -47,7 +47,10 @@ export type Insight = {
   title: string;
   detail: string;
   columns: string[];
+  evidence: EvidenceRow[];
 };
+/** One labelled, display-ready number or value behind a finding. */
+export type EvidenceRow = { key: string; label: string; value: string };
 export type Insights = {
   dataset_id: string;
   method_version: string;
@@ -287,6 +290,78 @@ function dataset(value: unknown): Dataset {
   };
 }
 const SEVERITIES: ReadonlySet<string> = new Set(["high", "medium", "info"]);
+const EVIDENCE_LIMIT = 20;
+type EvidenceKind = "count" | "share" | "number" | "signed" | "text";
+// Labels for the evidence keys that core/insights.py emits (rule set 1.0).
+// Unknown keys are still shown, under a label derived from the key.
+const EVIDENCE_LABELS: Record<string, readonly [string, EvidenceKind]> = {
+  row_count: ["Rows in the file", "count"],
+  duplicate_rows: ["Duplicate rows", "count"],
+  share: ["Share of rows", "share"],
+  null_count: ["Missing values", "count"],
+  null_ratio: ["Share missing", "share"],
+  distinct_count: ["Distinct values", "count"],
+  min: ["First date", "text"],
+  max: ["Last date", "text"],
+  values_screened: ["Values examined", "count"],
+  values_examined: ["Values examined", "count"],
+  below_fence: ["Below the lower limit", "count"],
+  above_fence: ["Above the upper limit", "count"],
+  lower_fence: ["Lower limit (Q1 \u2212 1.5 \u00d7 IQR)", "number"],
+  upper_fence: ["Upper limit (Q3 + 1.5 \u00d7 IQR)", "number"],
+  most_extreme: ["Most extreme value", "number"],
+  mean: ["Mean", "number"],
+  median: ["Median", "number"],
+  skewness: ["Skewness (g1)", "signed"],
+  top_value: ["Most common value", "text"],
+  top_share: ["Its share", "share"],
+  categories: ["Categories", "count"],
+  gap_days: ["Gap (days)", "count"],
+  gap_start: ["Last date before the gap", "text"],
+  gap_end: ["First date after the gap", "text"],
+  typical_step_days: ["Usual step (days)", "count"],
+  pearson_r: ["Correlation (Pearson r)", "signed"],
+  pairs: ["Rows compared", "count"],
+  highest_group: ["Highest group", "text"],
+  highest_median: ["Its median", "number"],
+  highest_rows: ["Its rows", "count"],
+  lowest_group: ["Lowest group", "text"],
+  lowest_median: ["Its median", "number"],
+  lowest_rows: ["Its rows", "count"],
+  ratio: ["Ratio of medians", "number"],
+};
+function formatEvidence(raw: number, kind: EvidenceKind): string {
+  if (kind === "share") return `${(raw * 100).toFixed(raw < 0.01 ? 2 : 1)}%`;
+  if (kind === "signed")
+    return `${raw > 0 ? "+" : ""}${raw.toFixed(raw === 0 ? 0 : 3)}`;
+  if (Number.isInteger(raw)) return raw.toLocaleString("en-US");
+  const magnitude = Math.abs(raw);
+  return magnitude >= 1000
+    ? raw.toLocaleString("en-US", { maximumFractionDigits: 1 })
+    : String(Number(raw.toPrecision(4)));
+}
+function evidence(value: unknown): EvidenceRow[] {
+  if (value === undefined) return [];
+  const e = object(value);
+  const keys = Object.keys(e);
+  if (keys.length > EVIDENCE_LIMIT) invalid();
+  return keys.map((key) => {
+    const v = e[key];
+    const [label, kind] = EVIDENCE_LABELS[key] ?? [
+      key.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()),
+      "number" as const,
+    ];
+    let shown: string;
+    if (v === null) shown = "Not available";
+    else if (typeof v === "string" || typeof v === "boolean") shown = String(v);
+    else if (isLosslessNumber(v)) {
+      const n = Number(v.value);
+      if (!Number.isFinite(n)) invalid();
+      shown = kind === "text" ? v.value : formatEvidence(n, kind);
+    } else invalid();
+    return { key, label, value: clipText(shown, 120) };
+  });
+}
 function flag(value: unknown): boolean {
   if (typeof value !== "boolean") invalid();
   return value;
@@ -296,7 +371,6 @@ function insights(value: unknown): Insights {
   const id = text(d.dataset_id);
   if (!validDatasetId(id)) invalid();
   if (!Array.isArray(d.items) || d.items.length > 100) invalid();
-  // Evidence is kept server-side for auditing; only the rendered text is displayed.
   const items = d.items.map((value): Insight => {
     const i = object(value);
     const severity = text(i.severity);
@@ -307,6 +381,7 @@ function insights(value: unknown): Insights {
       title: text(i.title),
       detail: text(i.detail),
       columns: strings(i.columns),
+      evidence: evidence(i.evidence),
     };
   });
   return {

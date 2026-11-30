@@ -273,6 +273,14 @@ function InsightsPanel({
 }) {
   const [state, setState] = useState<{ data?: Insights; error?: string }>({});
   const [expanded, setExpanded] = useState(false);
+  const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
+  const toggle = (index: number) =>
+    setOpen((current) => {
+      const next = new Set(current);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
   useEffect(() => {
     const controller = new AbortController();
     getInsights(datasetId, controller.signal).then(
@@ -328,6 +336,38 @@ function InsightsPanel({
                   <p className={s.insightDetail}>
                     {clipText(item.detail, 600)}
                   </p>
+                  {item.evidence.length ? (
+                    <>
+                      <button
+                        type="button"
+                        className={s.evidenceToggle}
+                        aria-expanded={open.has(index)}
+                        aria-controls={`insight-evidence-${index}`}
+                        onClick={() => toggle(index)}
+                      >
+                        {open.has(index)
+                          ? "Hide the numbers"
+                          : "Show the numbers"}
+                      </button>
+                      {open.has(index) ? (
+                        <dl
+                          id={`insight-evidence-${index}`}
+                          className={s.evidence}
+                        >
+                          {item.evidence.map((row) => (
+                            <div key={row.key}>
+                              <dt>{row.label}</dt>
+                              <dd>{row.value}</dd>
+                            </div>
+                          ))}
+                          <div>
+                            <dt>Rule</dt>
+                            <dd>{clipText(item.code, 60)}</dd>
+                          </div>
+                        </dl>
+                      ) : null}
+                    </>
+                  ) : null}
                 </div>
               </li>
             ))}
