@@ -1,5 +1,23 @@
 # Release notes
 
+## 1.4.0 — 30 November 2026
+
+### New: export the findings
+**Export as Markdown** in "What this data says" saves all findings, their numbers and rule codes as a Markdown file (for example `insights-sales.md`), ready to paste into a report or attach to an email.
+
+- The file is generated in your browser from the findings on screen. Nothing is sent anywhere or stored by the app.
+- The same findings always give the same file; there is no timestamp.
+- Text from your data is escaped, so links, images or HTML in a cell are shown as plain text in a Markdown viewer.
+- The rules are unchanged (rule set 1.1).
+
+### Verification
+The release build installs the published 1.3.0, creates a dataset with it, upgrades to 1.4.0 in place, and checks that the dataset is still served, gets insights and is unchanged on disk.
+
+### Release files
+| File | SHA-256 |
+|---|---|
+| `DataIntelligenceLab-Setup-1.4.0.exe` | *recorded after the release build* |
+
 ## 1.3.0 — 30 November 2026
 
 ### New rule: numbers stored as text

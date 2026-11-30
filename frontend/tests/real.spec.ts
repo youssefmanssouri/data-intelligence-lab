@@ -215,6 +215,19 @@ test("real insights: rule-based findings come from the local backend", async ({
   await expect(gap.locator("dl")).toContainText("Usual step (days)1");
   await expect(gap.locator("dl")).toContainText("RuleDATE_GAP");
   await gap.getByRole("button", { name: "Hide the numbers" }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    panel.getByRole("button", { name: "Export as Markdown" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("insights-sales.md");
+  const chunks: Buffer[] = [];
+  for await (const chunk of await download.createReadStream())
+    chunks.push(chunk as Buffer);
+  const report = Buffer.concat(chunks).toString("utf8");
+  expect(report).toContain("# What this data says: sales.csv");
+  expect(report).toContain("## Important");
+  expect(report).toContain("| Gap (days) | 40 |");
+  expect(report).toContain("Rule: `DATE_GAP`");
   await panel.screenshot({ path: testInfo.outputPath("insights-panel.png") });
   const first = await panel.locator("li").allInnerTexts();
   await page.reload();

@@ -751,3 +751,65 @@ test("malformed evidence is rejected like any invalid insight response", async (
     page.getByRole("heading", { name: "Data Health Dashboard" }),
   ).toBeVisible();
 });
+test("findings export as a deterministic, escaped Markdown file", async ({
+  page,
+}) => {
+  await mockMetadata(page);
+  await page.route(`**${api}/insights`, (route) =>
+    route.fulfill({
+      json: insights([
+        {
+          ...insight("info", "Good to know finding."),
+          code: "DATE_RANGE",
+        },
+        {
+          ...insight(
+            "high",
+            "'[click](http://evil.example)' has <img src=x>, *stars*, _under_ and order_date.",
+            "Line one\nline two | piped",
+          ),
+          code: "MISSING_VALUES",
+          evidence: { null_count: 6, top_value: "a|b" },
+        },
+        { ...insight("medium", "Worth checking finding."), evidence: {} },
+      ]),
+    }),
+  );
+  await page.goto(path);
+  const panel = page.locator('section[aria-labelledby="insights-title"]');
+  await expect(panel).toContainText("All 3 findings with their numbers");
+  const read = async () => {
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      panel.getByRole("button", { name: "Export as Markdown" }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe("insights-research.md");
+    const stream = await download.createReadStream();
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) chunks.push(chunk as Buffer);
+    return Buffer.concat(chunks).toString("utf8");
+  };
+  const text = await read();
+  expect(text.startsWith("# What this data says: research.csv\n")).toBe(true);
+  expect(text).toContain(`- Dataset: ${id}`);
+  expect(text).toContain("- Rule set: 1.0");
+  // Sections in severity order, numbered across the file.
+  const important = text.indexOf("## Important");
+  const worth = text.indexOf("## Worth checking");
+  const good = text.indexOf("## Good to know");
+  expect(important).toBeGreaterThan(0);
+  expect(worth).toBeGreaterThan(important);
+  expect(good).toBeGreaterThan(worth);
+  expect(text).toContain(
+    "### 1. '\\[click\\](http://evil.example)' has \\<img src=x\\>, \\*stars\\*, \\_under\\_ and order_date.",
+  );
+  expect(text).toContain("Line one line two \\| piped");
+  expect(text).toContain("| Missing values | 6 |");
+  expect(text).toContain("| Most common value | a\\|b |");
+  expect(text).toContain("### 2. Worth checking finding.");
+  expect(text).toContain("### 3. Good to know finding.");
+  expect(text).toContain("Rule: `MISSING_VALUES`");
+  expect(text).not.toMatch(/(^|[^\\])</m); // every "<" from the data is escaped
+  // Same data, same file.
+  expect(await read()).toBe(text);
+});
