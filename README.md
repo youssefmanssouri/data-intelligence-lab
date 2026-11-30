@@ -19,6 +19,10 @@ Captured from the current development build running locally (Next.js frontend + 
 
 ![Insights panel](docs/screenshots/insights.png)
 
+Since 1.2.0, **Show the numbers** opens the evidence behind any finding:
+
+![A finding with its numbers shown](docs/screenshots/insights-evidence.png)
+
 **Upload**: CSV import with the scoring method explained up front.
 
 ![Upload page](docs/screenshots/upload.png)

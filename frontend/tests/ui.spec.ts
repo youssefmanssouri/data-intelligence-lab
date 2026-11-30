@@ -674,3 +674,80 @@ test("an empty insight list says so without implying the data is correct", async
     page.locator('section[aria-labelledby="insights-title"]'),
   ).toContainText("No notable patterns were found");
 });
+test("each finding can show the numbers behind it, formatted and as safe text", async ({
+  page,
+}) => {
+  await mockMetadata(page);
+  await page.route(`**${api}/insights`, (route) =>
+    route.fulfill({
+      json: insights([
+        {
+          ...insight("medium", "'amount' has unusually high values."),
+          evidence: {
+            below_fence: 0,
+            above_fence: 1,
+            values_screened: 12345,
+            upper_fence: 250.123456,
+            null_ratio: 0.0042,
+            pearson_r: -0.8123,
+            top_value: '<img src=x onerror="alert(1)">',
+            custom_metric: 7,
+          },
+        },
+        { ...insight("info", "No evidence here."), evidence: {} },
+      ]),
+    }),
+  );
+  await page.goto(path);
+  const panel = page.locator('section[aria-labelledby="insights-title"]');
+  const first = panel.locator("li").first();
+  const toggle = first.getByRole("button", { name: "Show the numbers" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(first.locator("dl")).toHaveCount(0);
+  await toggle.click();
+  await expect(
+    first.getByRole("button", { name: "Hide the numbers" }),
+  ).toHaveAttribute("aria-expanded", "true");
+  const numbers = first.locator("dl");
+  await expect(numbers).toContainText("Above the upper limit1");
+  await expect(numbers).toContainText("Values examined12,345");
+  await expect(numbers).toContainText("Upper limit (Q3 + 1.5 × IQR)250.1");
+  await expect(numbers).toContainText("Share missing0.42%");
+  await expect(numbers).toContainText("Correlation (Pearson r)-0.812");
+  await expect(numbers).toContainText('<img src=x onerror="alert(1)">');
+  await expect(numbers).toContainText("Custom metric7");
+  await expect(numbers).toContainText("RuleTEST_RULE");
+  await expect(panel.locator("img")).toHaveCount(0);
+  await expect(
+    panel
+      .locator("li")
+      .nth(1)
+      .getByRole("button", { name: "Show the numbers" }),
+  ).toHaveCount(0);
+  await first.getByRole("button", { name: "Hide the numbers" }).click();
+  await expect(numbers).toHaveCount(0);
+});
+test("malformed evidence is rejected like any invalid insight response", async ({
+  page,
+}) => {
+  await mockMetadata(page);
+  await page.route(`**${api}/insights`, (route) =>
+    route.fulfill({
+      json: insights([
+        {
+          ...insight("info", "Too much evidence."),
+          evidence: Object.fromEntries(
+            Array.from({ length: 21 }, (_, i) => [`k${i}`, i]),
+          ),
+        },
+      ]),
+    }),
+  );
+  await page.goto(path);
+  await expect(
+    page.locator('section[aria-labelledby="insights-title"]'),
+  ).toContainText("Insights are unavailable right now");
+  await expect(
+    page.getByRole("heading", { name: "Data Health Dashboard" }),
+  ).toBeVisible();
+});

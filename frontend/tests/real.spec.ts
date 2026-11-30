@@ -207,6 +207,14 @@ test("real insights: rule-based findings come from the local backend", async ({
     "Typical 'amount' is 3.3x higher for 'North' (median 122)",
   );
   await page.setViewportSize({ width: 1280, height: 900 });
+  const gap = panel
+    .locator("li")
+    .filter({ hasText: "'order_date' has a gap of" });
+  await gap.getByRole("button", { name: "Show the numbers" }).click();
+  await expect(gap.locator("dl")).toContainText("Gap (days)40");
+  await expect(gap.locator("dl")).toContainText("Usual step (days)1");
+  await expect(gap.locator("dl")).toContainText("RuleDATE_GAP");
+  await gap.getByRole("button", { name: "Hide the numbers" }).click();
   await panel.screenshot({ path: testInfo.outputPath("insights-panel.png") });
   const first = await panel.locator("li").allInnerTexts();
   await page.reload();

@@ -1,5 +1,21 @@
 # Release notes
 
+## 1.2.0 — 30 November 2026
+
+### New: see the numbers behind each finding
+Every finding in "What this data says" now has a **Show the numbers** button. It lists the evidence the rule used, for example the gap in days and the dates around it, the outlier limits and how many values fall outside them, the medians and row counts behind a group difference, or the correlation coefficient. The finding also shows its rule's name, which is documented in [docs/INSIGHTS.md](docs/INSIGHTS.md).
+
+- The rules and their results are unchanged (rule set 1.0): 1.2.0 shows the evidence 1.1.0 already computed.
+- The numbers are computed on your PC and shown as plain text.
+
+### Verification
+The release build installs the published 1.1.0, creates a dataset with it, upgrades to 1.2.0 in place, and checks that the dataset is still served, gets insights and is unchanged on disk.
+
+### Release files
+| File | SHA-256 |
+|---|---|
+| `DataIntelligenceLab-Setup-1.2.0.exe` | *recorded after the release build* |
+
 ## 1.1.0 — 27 November 2026
 
 ### New: "What this data says"
