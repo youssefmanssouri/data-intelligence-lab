@@ -1,5 +1,14 @@
 # Data Intelligence Lab 1.0: release verification report
 
+> **Note on commit IDs (30 November 2026).** The history of `main` was rewritten after this report was written. The commit IDs below belong to the old history and no longer appear on `main`. Each one has an equivalent with **identical file contents** (same Git tree), so the installer described here was built from exactly the files of the current commit. The installer hashes are unaffected.
+>
+> | Cited commit | Current commit on `main` | What it is |
+> |---|---|---|
+> | `8473473` | `d53fa71` | Merge of pull request #17 (release candidate) |
+> | `705f8c1` | `0961911` | Merge of pull request #18 (clean-machine run) |
+> | `7443cbc` | `8c0ac2e` | Merge of pull request #19 (installer build) |
+> | `383b833` | `45a8451` | Merge of pull request #20 (the `v1.0.0` tag still points at `383b833`) |
+
 **Status: RELEASED.** v1.0.0 was published on 27 November 2026 with the owner's approval: <https://github.com/youssefmanssouri/data-intelligence-lab/releases/tag/v1.0.0>. Six conditions are evidenced. Condition 3 is an **accepted exception**: the owner decided to release without a Windows 11 client run, so it is verified on Windows Server only. GitHub's SHA-256 digest of the published installer matches the hash recorded below.
 
 - **Release candidate:** `main` at `8473473`, plus the open pull request #18 (docs, version alignment and readable startup errors).
