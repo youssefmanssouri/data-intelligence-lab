@@ -6,7 +6,7 @@ The findings are **rule-based and deterministic**:
 - Every finding comes from a fixed rule with a fixed threshold, listed below.
 - There is no AI model, no randomness and no network access.
 - The same file always gives the same findings, on any PC.
-- The rule set has a version, currently `1.2` (1.3.0 added `NUMBERS_AS_TEXT`; 1.5.0 tightened three rules after testing on public datasets), shown under the panel. Any change to a rule or threshold changes that version.
+- The rule set has a version, currently `1.3` (1.3.0 added `NUMBERS_AS_TEXT`; 1.5.0 tightened three rules after testing on public datasets; 1.6.0 added `PLACEHOLDER_VALUE` and `CAPPED_VALUE` after testing on business datasets), shown under the panel. Any change to a rule or threshold changes that version.
 
 The code is in [`core/insights.py`](../core/insights.py), and every rule has a unit test in [`tests/unit/test_insights.py`](../tests/unit/test_insights.py).
 
@@ -52,7 +52,9 @@ Findings are listed by severity, then by strength. At most 25 are returned; the 
 | `MISSING_VALUES` | At least 5% of a column is missing. | info from 5%, medium from 20%, high from 50% |
 | `DUPLICATE_ROWS` | Some rows are exact copies of others. | medium; high from 10% |
 | `CONSTANT_COLUMN` | Every filled row has the same value. | medium |
-| `IDENTIFIER_COLUMN` | An integer or text column is unique in every row, in a dataset of at least 10 rows. | info |
+| `IDENTIFIER_COLUMN` | A text column, or an integer column that is near-sequential (at least half of the range between its minimum and maximum is used) or named like an id (`id`, `code`, `no`, `number`, `key`...), is unique in every row, in a dataset of at least 10 rows. A unique measurement such as daily trading volume is not an identifier. | info |
+| `PLACEHOLDER_VALUE` | A numeric column uses a code such as 999, 9999, -1 or -999 as its minimum or maximum for at least 1% of rows (and 5 rows), clearly apart from the other values. The column is then left out of outliers, skew, correlations and group differences, which the code would distort. | medium |
+| `CAPPED_VALUE` | In a numeric column with at least 20 distinct values, the maximum holds at least 2% of the values (and 10 rows), and at least 5 × as many as the values just below it: the data looks cut off at that limit. | medium |
 | `OUTLIERS` | Values fall outside Tukey's fences (more than 1.5 × the interquartile range beyond the middle half), with at least 8 values. In a column with fewer than 10 distinct values, only a value that occurs once can be an outlier: a party of 6 that occurs 4 times is ordinary, a single 999 among three price levels is not. | info; medium when at least 1% of values |
 | `SEPARATE_VALUE_GROUP` | More than 10% of values are beyond the fences. That many usually means a long tail or two kinds of rows (two price levels, for example), not errors. | info |
 | `SKEWED_DISTRIBUTION` | Sample skewness \|g1\| ≥ 1, with at least 20 values and 10 distinct values. Coarse data such as 1–5 ratings is skipped, and so is a skew that barely moves the average (mean within 5% of the median, unless the median is 0). | info |
@@ -61,7 +63,7 @@ Findings are listed by severity, then by strength. At most 25 are returned; the 
 | `DOMINANT_CATEGORY` | One value makes up at least 80% of a text column with 2–50 distinct values and at least 10 filled rows. | info |
 | `NUMBERS_AS_TEXT` | A text column has at least 10 filled values, at least 80% of them parse as finite numbers, and at least 1 does not (for example `1,200`, `12 kg` or `TBD`). Up to 3 blocking values are quoted; `nan` and `inf` do not count as numbers. Codes such as postal codes are often correctly text, and the finding says so. | medium |
 | `CORRELATION` | Two numeric columns have Pearson \|r\| ≥ 0.70 over at least 10 rows. At most 25 columns are compared (300 pairs), and the strongest 5 are reported. | info |
-| `GROUP_DIFFERENCE` | For a category column (2–20 groups with at least 5 rows each) and a numeric column with no negative values (a ratio needs a true zero, so temperatures are skipped), the highest group's **median and mean** are both at least 2 × the lowest group's. The best 3 are reported. | info |
+| `GROUP_DIFFERENCE` | For a category column (2–20 groups with at least 5 rows each) and a numeric column with no negative values (a ratio needs a true zero, so temperatures are skipped), the highest group's **median and mean** are both at least 2 × the lowest group's. Class codes and ratings (whole numbers in a run of at most 10, such as 1–3) are skipped. One finding per numeric column; the best 3 are reported. | info |
 
 ### Why some rules are stricter than they first look
 
@@ -79,6 +81,17 @@ Rule set 1.2 was checked against 10 well-known public datasets, reading every fi
 - **Skew with no visible effect:** "tip is skewed (mean 3, median 2.9)". The mean must now differ from the median by at least 5%.
 
 Across the 10 files this removed 8 findings (111 to 105 total, with one correct finding that had been cut by the 25-finding cap now shown). Each case has a regression test.
+
+### Tested on business datasets (1.6.0)
+
+Rule set 1.3 was also checked against 9 business-style public datasets: telecom customer churn, bank marketing (semicolon-delimited, 41,188 rows), California housing, supermarket sales, insurance charges, German credit, Cars93, Apple stock prices and Gapminder. Two real data-quality problems were being missed and are now reported, and two kinds of finding were misleading:
+
+- **Placeholder codes:** bank marketing's `pdays` uses 999 for "never contacted" in 96% of rows. The app now says so instead of reporting "pdays is 199.8x higher for 'nonexistent'".
+- **Capped values:** California housing's `median_house_value` stops at 500,001 (936 rows) and `housing_median_age` at 52 (1,229 rows).
+- **Unique measurements:** Apple's daily trading volume was called an identifier. Integer identifiers now have to be near-sequential or named like an id.
+- **Repeats and codes:** three telecom findings said the same thing through three columns, so there is now one group difference per numeric column. A ratio between Titanic's class codes (1–3) is no longer reported.
+
+Both sets were re-run after the change: the 10 earlier datasets lost only repeated or code-based findings, and every intended fix on the 9 business datasets holds. Each case has a regression test.
 
 ## Wording
 
