@@ -16,7 +16,9 @@ The release build installs the published 1.3.0, creates a dataset with it, upgra
 ### Release files
 | File | SHA-256 |
 |---|---|
-| `DataIntelligenceLab-Setup-1.4.0.exe` | *recorded after the release build* |
+| `DataIntelligenceLab-Setup-1.4.0.exe` (102,363,955 bytes) | `00b354880a8c721fc9b742e2a94e1ceec269c9a72560d00a13f7201cdb9dd90d` |
+
+Built from `main` `d8a1ae8` by release run 46341828973, which re-tested this exact installer (76 checks): bundle smoke test, full install/reinstall/uninstall lifecycle, and the upgrade from the published 1.3.0 (`UPGRADE_TEST: PASS`).
 
 ## 1.3.0 — 30 November 2026
 
