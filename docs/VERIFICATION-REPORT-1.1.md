@@ -1,6 +1,13 @@
 # Data Intelligence Lab 1.1: release verification report
 
-**Status: verified; draft and publication follow this report.** 1.1.0 adds rule-based, deterministic insights ("What this data says"). Everything else (platform, runtimes, security controls, known limitations) is unchanged from 1.0.0; see [VERIFICATION-REPORT-1.0.md](VERIFICATION-REPORT-1.0.md) for those.
+> **Note on commit IDs (30 November 2026).** The history of `main` was rewritten after this report was written. The commit IDs below belong to the old history and no longer appear on `main`. Each one has an equivalent with **identical file contents** (same Git tree), so the installer described here was built from exactly the files of the current commit. The installer hashes are unaffected.
+>
+> | Cited commit | Current commit on `main` | What it is |
+> |---|---|---|
+> | `4803cd0` | `0226eeb` | Upgrade-test commit (trial build) |
+> | `03b1263` | `7b0becf` | Merge of pull request #23 (installer build) |
+
+**Status: RELEASED.** v1.1.0 was published on 28 November 2026 from exactly the installer below, and GitHub's SHA-256 digest of the published file matches. 1.1.0 adds rule-based, deterministic insights ("What this data says"). Everything else (platform, runtimes, security controls, known limitations) is unchanged from 1.0.0; see [VERIFICATION-REPORT-1.0.md](VERIFICATION-REPORT-1.0.md) for those.
 
 All evidence below was read from the job logs, not inferred from green status.
 
