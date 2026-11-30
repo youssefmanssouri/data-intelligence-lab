@@ -38,9 +38,9 @@ Since 1.4.0, **Export as Markdown** saves all findings and their numbers as a `.
 
 ---
 
-## Status: v1.3.0 released (Windows 11)
+## Status: v1.4.0 released (Windows 11)
 
-Version 1.3.0 adds a check for numbers stored as text to "What this data says", the rule-based, deterministic insights; each finding has **Show the numbers** ([how the rules work](docs/INSIGHTS.md)). **[Download it from GitHub Releases](https://github.com/youssefmanssouri/data-intelligence-lab/releases/latest)**. The installer bundles its own Python 3.14.10 and Node.js 22.23.5 runtimes, a FastAPI backend and a Next.js frontend, both bound to `127.0.0.1`. Each release is verified on Windows Server 2022 in CI, including an in-place upgrade from the previous published version. A Windows 11 client run was skipped by the owner's decision and is recorded as an accepted exception. The release notes give the installer's SHA-256 and the known limitations.
+Version 1.4.0 adds **Export as Markdown** to "What this data says", the rule-based, deterministic insights; each finding has **Show the numbers** ([how the rules work](docs/INSIGHTS.md)). **[Download it from GitHub Releases](https://github.com/youssefmanssouri/data-intelligence-lab/releases/latest)**. The installer bundles its own Python 3.14.10 and Node.js 22.23.5 runtimes, a FastAPI backend and a Next.js frontend, both bound to `127.0.0.1`. Each release is verified on Windows Server 2022 in CI, including an in-place upgrade from the previous published version. A Windows 11 client run was skipped by the owner's decision and is recorded as an accepted exception. The release notes give the installer's SHA-256 and the known limitations.
 
 - **Install and use:** [Installation guide](docs/INSTALL.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Release notes](CHANGELOG.md) · Release verification reports: [1.1](docs/VERIFICATION-REPORT-1.1.md), [1.0](docs/VERIFICATION-REPORT-1.0.md)
 - **Security:** [SECURITY.md](SECURITY.md) lists the controls, the dependency status and the accepted limitations (for example, the installer is not code-signed).
