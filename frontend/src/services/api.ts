@@ -292,7 +292,7 @@ function dataset(value: unknown): Dataset {
 const SEVERITIES: ReadonlySet<string> = new Set(["high", "medium", "info"]);
 const EVIDENCE_LIMIT = 20;
 type EvidenceKind = "count" | "share" | "number" | "signed" | "text";
-// Labels for the evidence keys that core/insights.py emits (rule set 1.1).
+// Labels for the evidence keys that core/insights.py emits (rule set 1.2).
 // Unknown keys are still shown, under a label derived from the key.
 const EVIDENCE_LABELS: Record<string, readonly [string, EvidenceKind]> = {
   row_count: ["Rows in the file", "count"],

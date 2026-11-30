@@ -23,7 +23,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Setup = (Join-Path $PSScriptRoot "DataIntelligenceLab-Setup-1.4.0.exe"),
+    [string]$Setup = (Join-Path $PSScriptRoot "DataIntelligenceLab-Setup-1.5.0.exe"),
     [switch]$SkipInteractive
 )
 
