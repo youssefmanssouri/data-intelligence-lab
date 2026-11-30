@@ -23,6 +23,8 @@ Since 1.2.0, **Show the numbers** opens the evidence behind any finding:
 
 ![A finding with its numbers shown](docs/screenshots/insights-evidence.png)
 
+Since 1.4.0, **Export as Markdown** saves all findings and their numbers as a `.md` file.
+
 **Upload**: CSV import with the scoring method explained up front.
 
 ![Upload page](docs/screenshots/upload.png)

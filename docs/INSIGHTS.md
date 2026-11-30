@@ -26,6 +26,14 @@ Every finding has a **Show the numbers** button. It lists the evidence the rule 
 
 Values are formatted for reading: counts with thousands separators, shares as percentages, and other numbers to 4 significant digits.
 
+## Exporting (1.4.0)
+
+**Export as Markdown** saves every finding, with its numbers and rule code, as a `.md` file named after the source file (for example `insights-sales.md`). The file is generated in the browser from the findings already on screen: nothing is sent anywhere and nothing extra is stored. It opens in any text editor and renders in Markdown viewers such as GitHub or VS Code.
+
+- **Layout:** findings are grouped by severity (Important, Worth checking, Good to know) and numbered through the file. Each finding's numbers form a small table.
+- **Deterministic:** the same findings always give the same file. There is no timestamp in it.
+- **Safe text:** column names and values from your data are escaped, so a Markdown viewer shows them literally. A value like `[click](http://…)` or `<img …>` never becomes a link or HTML.
+
 ## Severity
 
 | Label in the app | Value | Meaning |

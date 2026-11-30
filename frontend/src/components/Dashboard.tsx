@@ -15,6 +15,7 @@ import {
   type Insights,
   type Numeric,
 } from "@/services/api";
+import { insightsMarkdown, reportFileName } from "@/services/report";
 import s from "./workspace.module.css";
 
 // Backend threshold for the high-missingness warning (core/profiling.py).
@@ -264,12 +265,30 @@ const SEVERITY_LABEL = {
 } as const;
 const INSIGHT_LIMIT = 8;
 
+function downloadText(fileName: string, text: string) {
+  const url = URL.createObjectURL(
+    new Blob([text], { type: "text/markdown;charset=utf-8" }),
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  // Revoke after the click has been handled; the file is generated in memory only.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 function InsightsPanel({
   datasetId,
   revision,
+  fileName,
+  rowCount,
 }: {
   datasetId: string;
   revision: number;
+  fileName: string;
+  rowCount: string;
 }) {
   const [state, setState] = useState<{ data?: Insights; error?: string }>({});
   const [expanded, setExpanded] = useState(false);
@@ -387,6 +406,26 @@ function InsightsPanel({
         </>
       )}
       {d ? (
+        <div className={s.insightActions}>
+          <button
+            type="button"
+            className={s.secondary}
+            onClick={() =>
+              downloadText(
+                reportFileName(fileName),
+                insightsMarkdown(d, { datasetId, fileName, rowCount }),
+              )
+            }
+          >
+            Export as Markdown
+          </button>
+          <span className={s.quiet}>
+            All {d.items.length} {d.items.length === 1 ? "finding" : "findings"}{" "}
+            with their numbers, saved as a file on this PC.
+          </span>
+        </div>
+      ) : null}
+      {d ? (
         <p className={s.chartNote}>
           {d.sampled
             ? `Value-based findings use ${display(d.rows_examined)} evenly spaced rows. `
@@ -497,7 +536,12 @@ function Profile({
           </p>
         </div>
       ) : (
-        <InsightsPanel datasetId={d.dataset_id} revision={revision} />
+        <InsightsPanel
+          datasetId={d.dataset_id}
+          revision={revision}
+          fileName={sourceName(d.filename)}
+          rowCount={display(d.row_count)}
+        />
       )}
       <div className={s.dashGrid}>
         <div className={s.stack}>
