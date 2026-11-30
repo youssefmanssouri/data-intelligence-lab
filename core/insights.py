@@ -26,7 +26,7 @@ import math
 import time
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-METHOD_VERSION = "1.1"
+METHOD_VERSION = "1.2"
 
 # ---------------------------------------------------------------------------
 # Thresholds (documented in docs/INSIGHTS.md; changing one changes METHOD_VERSION)
@@ -38,9 +38,12 @@ ID_MIN_ROWS = 10             # an all-unique column is called an identifier from
 OUTLIER_MIN_VALUES = 8       # Tukey screening needs at least 8 values
 OUTLIER_MEDIUM_SHARE = 0.01  # outliers are "medium" when at least 1% of values
 OUTLIER_GROUP_SHARE = 0.10   # above 10% the "outliers" are a second group or long tail, not errors
+OUTLIER_MIN_DISTINCT = 10    # below this, only values that occur once can be outliers:
+                             # a party of 6 that occurs 4 times is ordinary, a single 999 is a typo
 SKEW_MIN_VALUES = 20
 SKEW_MIN_DISTINCT = 10       # ratings and small counts are too coarse for a skew statement
 SKEW_THRESHOLD = 1.0         # sample (Fisher-Pearson) skewness g1
+SKEW_MIN_GAP = 0.05          # ...and the mean must differ from the median by at least 5% of it
 CATEGORY_MAX_DISTINCT = 50   # a text column is treated as categorical up to 50 values
 DOMINANT_SHARE = 0.80
 NUMERIC_TEXT_SHARE = 0.80    # a text column is "numbers stored as text" from 80% numeric values
@@ -236,8 +239,13 @@ def _rule_outliers(name: str, values: Sequence[Any]) -> List[Dict[str, Any]]:
     if iqr <= 0:
         return []
     low_fence, high_fence = q1 - 1.5 * iqr, q3 + 1.5 * iqr
-    below = sum(1 for v in numbers if v < low_fence)
-    above = sum(1 for v in numbers if v > high_fence)
+    if len(set(numbers)) < OUTLIER_MIN_DISTINCT:
+        counts = Counter(numbers)
+        flagged = [v for v in numbers if (v < low_fence or v > high_fence) and counts[v] == 1]
+    else:
+        flagged = [v for v in numbers if v < low_fence or v > high_fence]
+    below = sum(1 for v in flagged if v < low_fence)
+    above = len(flagged) - below
     count = below + above
     if count == 0:
         return []
@@ -252,8 +260,9 @@ def _rule_outliers(name: str, values: Sequence[Any]) -> List[Dict[str, Any]]:
     else:
         where = "unusually low values"
         bound = f"values below {fmt_number(low_fence)}"
-    extreme = numbers[-1] if above else numbers[0]
-    inliers = numbers[below:n - above]
+    extreme = max(flagged) if above else min(flagged)
+    flagged_set = Counter(flagged)
+    inliers = [v for v in numbers if not flagged_set[v]]
     evidence = {"below_fence": below, "above_fence": above, "values_screened": n,
                 "lower_fence": low_fence, "upper_fence": high_fence, "most_extreme": extreme}
     if share > OUTLIER_GROUP_SHARE:
@@ -290,6 +299,8 @@ def _rule_skew(name: str, values: Sequence[Any]) -> List[Dict[str, Any]]:
     if abs(g1) < SKEW_THRESHOLD:
         return []
     median = _quantile(sorted(numbers), 0.5)
+    if median != 0 and abs(mean - median) < SKEW_MIN_GAP * abs(median):
+        return []  # statistically skewed, but the average is barely moved: nothing to act on
     high = g1 > 0
     return [_insight(
         "SKEWED_DISTRIBUTION", "info",
@@ -426,6 +437,8 @@ def _rule_group_differences(categorical: Sequence[str], numeric: Sequence[str],
             if examined >= GROUP_MAX_PAIRS or budget.spent():
                 break
             examined += 1
+            if min(_finite_numbers(values[num]), default=0.0) < 0:
+                continue  # ratios need a true zero; a column that goes negative (temperatures) has none
             groups: Dict[Any, List[float]] = {}
             for c, v in zip(values[cat], values[num]):
                 if c is None or c == "" or isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
