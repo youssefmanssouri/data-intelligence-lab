@@ -18,6 +18,14 @@ The backend computes the findings on request (`GET /api/v1/datasets/{id}/insight
 
 Results are cached in memory for the 16 most recently viewed datasets and dropped when a dataset is deleted. Datasets saved by version 1.0 get findings too.
 
+## Seeing why (1.2.0)
+
+Every finding has a **Show the numbers** button. It lists the evidence the rule returned and the rule's code from the table below, so each finding can be checked against this page. Examples:
+- for `OUTLIERS`: the two limits, how many values fall outside each, and the most extreme value;
+- for `GROUP_DIFFERENCE`: both groups' medians and row counts.
+
+Values are formatted for reading: counts with thousands separators, shares as percentages, and other numbers to 4 significant digits.
+
 ## Severity
 
 | Label in the app | Value | Meaning |
