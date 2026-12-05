@@ -229,7 +229,7 @@ jobs:
           "RELEASE_INSTALLER: $($info.installer)  size $($info.size)  sha256 $($info.sha256)  commit $($info.commit)"
 
       - name: Upload the release files
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dil-release-${{ inputs.version }}-${{ github.sha }}
           path: ${{ runner.temp }}\release-out
@@ -306,7 +306,7 @@ jobs:
 
       - name: Upload the Server 2025 evidence
         if: ${{ always() }}
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           # Deliberately not "dil-release-*": the draft's reuse download must not pick it up.
           name: dil-server2025-evidence-${{ inputs.version }}-${{ github.sha }}

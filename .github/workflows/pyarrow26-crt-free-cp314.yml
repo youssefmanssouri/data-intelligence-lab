@@ -522,7 +522,7 @@ jobs:
       # distinct artifact name so its partial output cannot be mistaken for a verified build.
       - name: Upload PyArrow CRT-free build artifact
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pyarrow-26.0.1-cp314-win_amd64-crt-free-${{ github.run_id }}${{ job.status != 'success' && '-INCOMPLETE-diagnostics' || '' }}
           path: ${{ env.P2_WS }}\artifact\**
