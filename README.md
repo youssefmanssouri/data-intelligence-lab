@@ -9,9 +9,9 @@ The platform is designed around a **hybrid operational model**: prioritizing a l
 
 ## Screenshots
 
-Captured from the current development build running locally (Next.js frontend + FastAPI backend), using a synthetic sample CSV (`sales_orders_2025.csv`, 3,024 rows × 13 columns). All values shown are computed by the real backend for that sample file.
+Captured on 6 December 2026 from the current development build running locally (Next.js frontend + FastAPI backend, insights rule set 1.4), using a synthetic sample CSV (`sales_orders_2025.csv`, 2,961 rows × 10 columns). All values shown are computed by the real backend for that sample file.
 
-**Data Health Dashboard**: dataset totals, missing values by column, the health score split by its 60/30/10 weights, quality notes and column profiles.
+**Data Health Dashboard**: dataset totals, the plain-language findings, missing values by column, the health score split by its 60/30/10 weights, quality notes and column profiles.
 
 ![Data Health Dashboard](docs/screenshots/dashboard.png)
 
