@@ -10,6 +10,10 @@ updates:
     # (see packaging/README.md). Dependabot security alerts are unaffected.
     exclude-paths:
       - "packaging/requirements-vendor.txt"
+    # requirements.txt holds deliberately loose development ranges; the versions that ship are
+    # pinned in the vendor lock. Raising these floors would make CI test newer packages than the
+    # installer ships, so no version-update PRs here (security alerts are unaffected).
+    versioning-strategy: lockfile-only
   - package-ecosystem: "npm"
     directory: "/frontend"
     schedule:
