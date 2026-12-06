@@ -4,11 +4,25 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # The vendor lock pins exactly one wheel hash per package (cp314-win_amd64) and is
+    # verified by an offline --require-hashes install on Windows. Dependabot writes wheel and
+    # sdist hashes, which the lock's integrity tests reject, so that file is updated by hand
+    # (see packaging/README.md). Dependabot security alerts are unaffected.
+    exclude-paths:
+      - "packaging/requirements-vendor.txt"
   - package-ecosystem: "npm"
     directory: "/frontend"
     schedule:
       interval: "weekly"
+    ignore:
+      # Major upgrades are planned deliberately (e.g. TypeScript 7, ESLint 10), not taken weekly.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    ignore:
+      # Actions are pinned to the lowest Node 24 major on purpose; majors are upgraded deliberately.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
