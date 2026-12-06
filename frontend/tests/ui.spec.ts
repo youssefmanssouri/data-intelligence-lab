@@ -711,7 +711,7 @@ test("each finding can show the numbers behind it, formatted and as safe text", 
   const numbers = first.locator("dl");
   await expect(numbers).toContainText("Above the upper limit1");
   await expect(numbers).toContainText("Values examined12,345");
-  await expect(numbers).toContainText("Upper limit (Q3 + 1.5 × IQR)250.1");
+  await expect(numbers).toContainText("Upper limit (Q3 + k × IQR)250.1");
   await expect(numbers).toContainText("Share missing0.42%");
   await expect(numbers).toContainText("Correlation (Pearson r)-0.812");
   await expect(numbers).toContainText('<img src=x onerror="alert(1)">');
