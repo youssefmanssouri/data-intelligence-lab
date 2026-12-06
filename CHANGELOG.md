@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased (planned 1.7.0)
+## 1.7.0 — 6 December 2026
 
 ### Insights tested on randomly chosen files
 The insight rules were run on 11 CSV files drawn at random from a public collection of about 1,000, and every finding was read. Five kinds of finding were wrong or misleading and are fixed:
@@ -13,7 +13,7 @@ The insight rules were run on 11 CSV files drawn at random from a public collect
 
 Rule set version 1.4. The 19 datasets checked for 1.5.0 and 1.6.0 were re-run: only number formatting changed, plus one thin group difference in the German credit file (12 vs 9 rows) that no longer passes the rank test. Details are in [docs/INSIGHTS.md](docs/INSIGHTS.md).
 
-Main also includes dependency updates since 1.6.0: Next.js 16.5.0, lossless-json 4.3.4, and annotated-doc 0.0.7, anyio 4.16.0, typing-inspection 0.4.5 and click 8.5.1 in the bundled runtime.
+Also included: dependency updates since 1.6.0: Next.js 16.5.0, lossless-json 4.3.4, and annotated-doc 0.0.7, anyio 4.16.0, typing-inspection 0.4.5 and click 8.5.1 in the bundled runtime.
 
 ## 1.6.0 — 6 December 2026
 
