@@ -369,3 +369,71 @@ def test_a_single_typo_among_few_price_levels_is_still_an_outlier():
     assert item["evidence"]["above_fence"] == 1
     assert item["evidence"]["most_extreme"] == 999.0
     assert item["detail"].startswith("The other values lie between 9.99 and 29.99;")
+
+
+# ---------------------------------------------------------------- lessons from business datasets (rule set 1.3)
+
+def test_unique_measurements_are_not_called_identifiers():
+    # Apple stock: daily trading volume is unique by chance, not an id.
+    volume = [52_000_000 + (i * 7_919_113) % 40_000_000 for i in range(50)]
+    assert by_code(run([col("volume", "integer", total=50, distinct=50, unique=True)], {"volume": volume}, row_count=50),
+                   "IDENTIFIER_COLUMN") == []
+    # Near-sequential integers and id-like names are still identifiers.
+    orders = list(range(100_001, 100_051))
+    assert by_code(run([col("order_no", "integer", total=50, distinct=50, unique=True)], {"order_no": orders}, row_count=50),
+                   "IDENTIFIER_COLUMN") != []
+    ids = [83_000 + (i * 977) % 9_000 for i in range(50)]
+    assert by_code(run([col("customer_id", "integer", total=50, distinct=50, unique=True)], {"customer_id": ids}, row_count=50),
+                   "IDENTIFIER_COLUMN") != []
+
+
+def test_placeholder_code_is_reported_and_not_used_as_a_quantity():
+    # Bank marketing: pdays = 999 means "never contacted".
+    pdays = [999] * 90 + [3, 6, 4, 2, 10, 12, 5, 7, 1, 27]
+    outcome = ["nonexistent"] * 90 + ["success"] * 10
+    result = run([col("outcome", "string", distinct=2), col("pdays", "integer", distinct=11)],
+                 {"outcome": outcome, "pdays": pdays})
+    item = by_code(result, "PLACEHOLDER_VALUE")[0]
+    assert item["evidence"]["value"] == 999 and item["evidence"]["rows"] == 90
+    assert "'pdays' uses 999 in 90% of filled rows" in item["title"]
+    assert by_code(result, "GROUP_DIFFERENCE") == []
+
+
+def test_values_piled_up_at_the_maximum_are_reported_as_a_cap():
+    # California housing: median_house_value is capped at 500,001.
+    values = [50_000.0 + i * 1_500 for i in range(300)] + [500_001.0] * 30
+    item = by_code(run([col("house_value", total=330, distinct=301)], {"house_value": values}, row_count=330), "CAPPED_VALUE")[0]
+    assert item["evidence"]["value"] == 500_001 and item["evidence"]["rows"] == 30
+    assert "30 rows" in item["title"] and "500,001" in item["title"]
+    # A maximum that occurs once is not a cap; zeros piling at the minimum are not either.
+    spread = [float(i) for i in range(300)]
+    assert by_code(run([col("x", total=300, distinct=300)], {"x": spread}, row_count=300), "CAPPED_VALUE") == []
+    rain = [0.0] * 200 + [float(i) for i in range(1, 101)]
+    assert by_code(run([col("rain", total=300, distinct=101)], {"rain": rain}, row_count=300), "CAPPED_VALUE") == []
+
+
+def test_one_group_difference_per_numeric_column():
+    # Telco: three add-on columns all split 'totalcharges' the same way.
+    n = 60
+    charges = [4000.0 + i for i in range(30)] + [500.0 + i for i in range(30)]
+    cols = [col("charges")] + [col(c, "string", distinct=2) for c in ("backup", "protection", "support")]
+    groups = ["Yes"] * 30 + ["No internet"] * 30
+    vals = {"charges": charges, "backup": groups, "protection": groups, "support": groups}
+    assert len(by_code(run(cols, vals, row_count=n), "GROUP_DIFFERENCE")) == 1
+
+
+def test_near_sequential_integers_are_identifiers_even_without_an_id_name():
+    rows = list(range(1_000, 1_050))
+    column = col("ticket", "integer", total=50, distinct=50, unique=True, stats={"min": 1_000, "max": 1_049})
+    assert by_code(run([column], {"ticket": rows}, row_count=50), "IDENTIFIER_COLUMN") != []
+    sparse = col("volume", "integer", total=50, distinct=50, unique=True, stats={"min": 1_000, "max": 9_000_000})
+    assert by_code(run([sparse], {"volume": rows}, row_count=50), "IDENTIFIER_COLUMN") == []
+
+
+def test_no_group_ratio_for_class_codes():
+    # Titanic: pclass (1, 2, 3) is a code; "3.0x higher for Third than First" means nothing.
+    cls = ["First"] * 20 + ["Second"] * 20 + ["Third"] * 20
+    pclass = [1] * 20 + [2] * 20 + [3] * 20
+    result = run([col("class", "string", distinct=3), col("pclass", "integer", distinct=3)],
+                 {"class": cls, "pclass": pclass}, row_count=60)
+    assert by_code(result, "GROUP_DIFFERENCE") == []

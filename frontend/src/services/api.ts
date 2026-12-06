@@ -292,7 +292,7 @@ function dataset(value: unknown): Dataset {
 const SEVERITIES: ReadonlySet<string> = new Set(["high", "medium", "info"]);
 const EVIDENCE_LIMIT = 20;
 type EvidenceKind = "count" | "share" | "number" | "signed" | "text";
-// Labels for the evidence keys that core/insights.py emits (rule set 1.2).
+// Labels for the evidence keys that core/insights.py emits (rule set 1.3).
 // Unknown keys are still shown, under a label derived from the key.
 const EVIDENCE_LABELS: Record<string, readonly [string, EvidenceKind]> = {
   row_count: ["Rows in the file", "count"],
@@ -333,6 +333,9 @@ const EVIDENCE_LABELS: Record<string, readonly [string, EvidenceKind]> = {
   non_numeric_values: ["Values that are not numbers", "count"],
   values_checked: ["Values checked", "count"],
   examples: ["Examples", "text"],
+  value: ["Value", "number"],
+  rows: ["Rows with this value", "count"],
+  typical_rows_near_max: ["Typical rows per value just below", "count"],
 };
 function formatEvidence(raw: number, kind: EvidenceKind): string {
   if (kind === "share") return `${(raw * 100).toFixed(raw < 0.01 ? 2 : 1)}%`;

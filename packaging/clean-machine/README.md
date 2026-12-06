@@ -6,8 +6,8 @@ This kit checks the installer the way a real user meets it: on a fresh Windows m
 
 | File | Purpose |
 |---|---|
-| `DataIntelligenceLab-Setup-1.5.0.exe` | The installer under test (unsigned build) |
-| `SHA256SUMS` | Hash of the installer, checked by the script |
+| `DataIntelligenceLab-Setup-1.6.0.exe` | The installer under test (unsigned build) |
+| `SHA256SUMS` | Hash of the installer, checked by the script (a release's `SHA256SUMS.txt` next to the installer works too) |
 | `Verify-DataIntelligenceLab.ps1` | The verification script |
 | `smoke_test_bundle.py`, `build_runtime_bundle.py` | Automated checks, run with the app's own bundled Python after installation |
 

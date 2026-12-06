@@ -23,10 +23,11 @@ from __future__ import annotations
 from collections import Counter
 from datetime import date, datetime
 import math
+import re
 import time
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-METHOD_VERSION = "1.2"
+METHOD_VERSION = "1.3"
 
 # ---------------------------------------------------------------------------
 # Thresholds (documented in docs/INSIGHTS.md; changing one changes METHOD_VERSION)
@@ -35,6 +36,14 @@ MISSING_INFO = 0.05          # report a column from 5% missing
 MISSING_MEDIUM = 0.20
 MISSING_HIGH = 0.50
 ID_MIN_ROWS = 10             # an all-unique column is called an identifier from 10 rows
+ID_MIN_DENSITY = 0.5         # ...an integer one only if near-sequential or named like an id
+ID_NAME_WORDS = {"id", "key", "code", "no", "nr", "num", "number", "ref", "uuid", "guid"}
+PLACEHOLDER_CODES = {-1, -9, -99, -999, -9999, 99, 999, 9999, 99999, 999999}
+PLACEHOLDER_MIN_SHARE = 0.01
+CAP_MIN_DISTINCT = 20        # caps are judged only on columns with a real spread of values
+CAP_MIN_SHARE = 0.02         # the maximum must hold at least 2% of the values...
+CAP_MIN_ROWS = 10
+CAP_FACTOR = 5               # ...and at least 5x as many as the values just below it
 OUTLIER_MIN_VALUES = 8       # Tukey screening needs at least 8 values
 OUTLIER_MEDIUM_SHARE = 0.01  # outliers are "medium" when at least 1% of values
 OUTLIER_GROUP_SHARE = 0.10   # above 10% the "outliers" are a second group or long tail, not errors
@@ -198,9 +207,28 @@ def _rule_constant(col: Mapping[str, Any]) -> List[Dict[str, Any]]:
         "from the export.", [name], {"distinct_count": 1})]
 
 
+def _name_words(name: str) -> List[str]:
+    spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name)
+    return [w for w in re.split(r"[^a-z0-9]+", spaced.lower()) if w]
+
+
+def _looks_like_integer_id(col: Mapping[str, Any]) -> bool:
+    if set(_name_words(str(col["name"]))) & ID_NAME_WORDS or str(col["name"]).lower().endswith("id"):
+        return True
+    stats = col.get("stats") or {}
+    try:
+        span = float(stats["max"]) - float(stats["min"]) + 1
+    except (KeyError, TypeError, ValueError):
+        return False
+    distinct = int(col.get("distinct_count") or 0)
+    return span > 0 and distinct / span >= ID_MIN_DENSITY  # 100001, 100002, ... rather than a measurement
+
+
 def _rule_identifier(col: Mapping[str, Any], row_count: int) -> List[Dict[str, Any]]:
     if not col.get("is_unique") or row_count < ID_MIN_ROWS or col.get("inferred_type") not in ("integer", "string"):
         return []
+    if col.get("inferred_type") == "integer" and not _looks_like_integer_id(col):
+        return []  # a unique measurement (trading volume) is not an identifier
     name = col["name"]
     return [_insight(
         "IDENTIFIER_COLUMN", "info", f"'{name}' is unique in every row; it looks like an identifier.",
@@ -348,6 +376,47 @@ def _rule_numbers_as_text(name: str, values: Sequence[Any]) -> List[Dict[str, An
         rank=share)]
 
 
+def _rule_piled_extremes(name: str, values: Sequence[Any]) -> Tuple[List[Dict[str, Any]], bool]:
+    """Placeholder codes (999, -1) and caps (many rows at exactly the maximum). Returns (insights, is_placeholder)."""
+    numbers = _finite_numbers(values)
+    n = len(numbers)
+    if n < 20:
+        return [], False
+    counts = Counter(numbers)
+    lo, hi = min(counts), max(counts)
+    for v in (hi, lo):
+        c = counts[v]
+        if v not in PLACEHOLDER_CODES or len(counts) < 2 or c < max(5, PLACEHOLDER_MIN_SHARE * n):
+            continue
+        rest = [x for x in counts if x != v]
+        separated = (max(rest) < v / 2) if v > 0 else (min(rest) >= 0)
+        if not separated:
+            continue
+        share = c / n
+        return [_insight(
+            "PLACEHOLDER_VALUE", "medium",
+            f"'{name}' uses {fmt_number(v)} in {fmt_pct(share)} of filled rows ({fmt_number(c)} rows); it looks like a "
+            "code for 'not applicable' or 'unknown', not a real value.",
+            "Averages, outliers and comparisons for this column are distorted while the code counts as a number. "
+            "Treat it as missing before analysing the column.",
+            [name], {"value": v, "rows": c, "share": round(share, 4)}, rank=share)], True
+    if len(counts) >= CAP_MIN_DISTINCT:
+        c = counts[hi]
+        below = sorted((x for x in counts if x != hi), reverse=True)[:10]
+        typical = sorted(counts[x] for x in below)[len(below) // 2]
+        if c >= max(CAP_MIN_ROWS, CAP_MIN_SHARE * n) and c >= CAP_FACTOR * typical:
+            share = c / n
+            return [_insight(
+                "CAPPED_VALUE", "medium",
+                f"'{name}' has {fmt_number(c)} rows at exactly its maximum, {fmt_number(hi)} ({fmt_pct(share)}); the "
+                "values look capped at that limit.",
+                "A pile-up at the maximum usually means larger values were cut off when the data was collected or "
+                "exported, so the true average and spread are higher than they appear.",
+                [name], {"value": hi, "rows": c, "share": round(share, 4), "typical_rows_near_max": typical},
+                rank=share)], False
+    return [], False
+
+
 def _rule_dominant_category(name: str, values: Sequence[Any]) -> List[Dict[str, Any]]:
     present = [v for v in values if v is not None and v != ""]
     if len(present) < 10:
@@ -428,6 +497,13 @@ def _rule_correlations(numeric: Sequence[str], values: Mapping[str, Sequence[Any
     return out
 
 
+def _looks_like_code(numbers: Sequence[float]) -> bool:
+    """Whole numbers in a short consecutive run (1-3 classes, 1-5 ratings, 0-6 counts)."""
+    distinct = set(numbers)
+    return (bool(distinct) and all(float(v).is_integer() for v in distinct)
+            and max(distinct) - min(distinct) + 1 <= OUTLIER_MIN_DISTINCT)
+
+
 def _rule_group_differences(categorical: Sequence[str], numeric: Sequence[str],
                             values: Mapping[str, Sequence[Any]], budget: _Budget) -> List[Dict[str, Any]]:
     found = []
@@ -437,8 +513,11 @@ def _rule_group_differences(categorical: Sequence[str], numeric: Sequence[str],
             if examined >= GROUP_MAX_PAIRS or budget.spent():
                 break
             examined += 1
-            if min(_finite_numbers(values[num]), default=0.0) < 0:
+            numbers = _finite_numbers(values[num])
+            if min(numbers, default=0.0) < 0:
                 continue  # ratios need a true zero; a column that goes negative (temperatures) has none
+            if _looks_like_code(numbers):
+                continue  # class codes and ratings (1, 2, 3): a ratio between them means nothing
             groups: Dict[Any, List[float]] = {}
             for c, v in zip(values[cat], values[num]):
                 if c is None or c == "" or isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
@@ -459,6 +538,10 @@ def _rule_group_differences(categorical: Sequence[str], numeric: Sequence[str],
             if ratio >= GROUP_MIN_RATIO and means[hi] / means[lo] >= GROUP_MIN_RATIO:
                 found.append((ratio, cat, num, hi, lo, medians[hi], medians[lo], len(groups[hi]), len(groups[lo])))
     found.sort(key=lambda t: (-t[0], t[1], t[2]))
+    best: Dict[str, Tuple[Any, ...]] = {}
+    for f in found:  # one finding per numeric column: the same split seen through several columns adds nothing
+        best.setdefault(f[2], f)
+    found = sorted(best.values(), key=lambda t: (-t[0], t[1], t[2]))
     out = []
     for ratio, cat, num, hi, lo, mhi, mlo, nhi, nlo in found[:GROUP_MAX_RESULTS]:
         out.append(_insight(
@@ -513,7 +596,15 @@ def generate_insights(
         items += _rule_date_range(col)
 
     scanned = [c for c in columns if c.get("name") in values][:MAX_COLUMNS_SCANNED]
-    numeric = [c["name"] for c in scanned if c.get("inferred_type") in _NUMERIC and not c.get("is_unique")]
+    placeholders = set()
+    for c in scanned:
+        if c.get("inferred_type") in _NUMERIC and not c.get("is_unique"):
+            found, is_code = _rule_piled_extremes(c["name"], values[c["name"]])
+            items += found
+            if is_code:
+                placeholders.add(c["name"])
+    numeric = [c["name"] for c in scanned if c.get("inferred_type") in _NUMERIC and not c.get("is_unique")
+               and c["name"] not in placeholders]
     categorical = [c["name"] for c in scanned
                    if c.get("inferred_type") in ("string", "boolean")
                    and 2 <= int(c.get("distinct_count") or 0) <= CATEGORY_MAX_DISTINCT]
@@ -521,7 +612,7 @@ def generate_insights(
         if budget.spent():
             break
         name = c["name"]
-        if c.get("inferred_type") in _NUMERIC and not c.get("is_unique"):
+        if c.get("inferred_type") in _NUMERIC and not c.get("is_unique") and name not in placeholders:
             items += _rule_outliers(name, values[name])
             items += _rule_skew(name, values[name])
         elif c.get("inferred_type") == "string":
