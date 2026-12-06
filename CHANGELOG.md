@@ -15,6 +15,13 @@ Rule set version 1.4. The 19 datasets checked for 1.5.0 and 1.6.0 were re-run: o
 
 Also included: dependency updates since 1.6.0: Next.js 16.5.0, lossless-json 4.3.4, and annotated-doc 0.0.7, anyio 4.16.0, typing-inspection 0.4.5 and click 8.5.1 in the bundled runtime.
 
+### Release files
+| File | SHA-256 |
+|---|---|
+| `DataIntelligenceLab-Setup-1.7.0.exe` (106,656,295 bytes) | `8e8528ba178081da9f7537133f9c04d6591682890b42a47a25990faf8b24befb` |
+
+Built from `main` `cdfa25e` by release run 47658385498, which re-tested this exact installer: on Windows Server 2022, the bundle smoke test, full install/reinstall/uninstall lifecycle and the upgrade from the published 1.6.0 (76 checks); on Windows Server 2025, the lifecycle and the upgrade again (57 checks). No check failed.
+
 ## 1.6.0 — 6 December 2026
 
 ### Insights catch placeholder codes and capped values
