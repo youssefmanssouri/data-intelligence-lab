@@ -1,5 +1,27 @@
 # Release notes
 
+## 1.6.0 — 30 November 2026
+
+### Insights catch placeholder codes and capped values
+The insight rules were run on 9 business-style public datasets (telecom churn, bank marketing, California housing, supermarket sales, insurance, credit, cars, stock prices, Gapminder) and every finding was read. Two new checks catch real data-quality problems that were being missed:
+
+- **Placeholder codes:** "'pdays' uses 999 in 96% of filled rows; it looks like a code for 'not applicable' or 'unknown', not a real value." Such a column is left out of averages-based checks, which the code would distort.
+- **Capped values:** "'median_house_value' has 936 rows at exactly its maximum, 500,001; the values look capped at that limit."
+
+Two kinds of finding were misleading and are fixed:
+- A unique measurement, such as daily trading volume, is no longer called an identifier. Integer identifiers must be near-sequential or named like an id.
+- There is now one group difference per numeric column (no more three findings saying the same thing), and no ratios between class codes or ratings such as 1–3.
+
+Rule set version 1.3, with 16 rules. The 10 datasets checked for 1.5.0 were re-run: they lost only repeated or code-based findings. Details are in [docs/INSIGHTS.md](docs/INSIGHTS.md).
+
+### Verification
+The release build installs the published 1.5.0, upgrades it to 1.6.0 in place, and checks that the dataset is still served, gets insights and is unchanged on disk. Since this release, the exact built installer is also re-tested on Windows Server 2025, and the release draft requires that test to pass.
+
+### Release files
+| File | SHA-256 |
+|---|---|
+| `DataIntelligenceLab-Setup-1.6.0.exe` | *recorded after the release build* |
+
 ## 1.5.0 — 30 November 2026
 
 ### More accurate insights, tested on real data
