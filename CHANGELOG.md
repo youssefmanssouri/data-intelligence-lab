@@ -20,7 +20,9 @@ The release build installs the published 1.5.0, upgrades it to 1.6.0 in place, a
 ### Release files
 | File | SHA-256 |
 |---|---|
-| `DataIntelligenceLab-Setup-1.6.0.exe` | *recorded after the release build* |
+| `DataIntelligenceLab-Setup-1.6.0.exe` (102,359,815 bytes) | `48a78bbd3fe30171cf453c77973017fe50d8dfe2e6075099fc8d3fafb70f6230` |
+
+Built from `main` `eb1975c` by release run 47601510446, which re-tested this exact installer: on Windows Server 2022, the bundle smoke test, full install/reinstall/uninstall lifecycle and the upgrade from the published 1.5.0 (76 checks); on Windows Server 2025, the lifecycle and the upgrade again (57 checks). No check failed.
 
 ## 1.5.0 — 30 November 2026
 
