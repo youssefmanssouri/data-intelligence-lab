@@ -1,6 +1,6 @@
 # Release notes
 
-## 1.6.0 — 30 November 2026
+## 1.6.0 — 6 December 2026
 
 ### Insights catch placeholder codes and capped values
 The insight rules were run on 9 business-style public datasets (telecom churn, bank marketing, California housing, supermarket sales, insurance, credit, cars, stock prices, Gapminder) and every finding was read. Two new checks catch real data-quality problems that were being missed:
