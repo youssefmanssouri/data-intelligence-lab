@@ -1,5 +1,20 @@
 # Release notes
 
+## Unreleased (planned 1.7.0)
+
+### Insights tested on randomly chosen files
+The insight rules were run on 11 CSV files drawn at random from a public collection of about 1,000, and every finding was read. Five kinds of finding were wrong or misleading and are fixed:
+
+- Free text (for example a horoscope's description) is no longer called an identifier.
+- A group difference now also needs a rank test (Mann-Whitney, 1% level, corrected for the number of group pairs). This removes chance differences between many tiny groups, such as "lucky_number is 5.6x higher for '12am' than '9am'".
+- Columns with fewer than 30 values only report far-out values (3 × the interquartile range). A 20-row file of word vectors went from 14 "outlier" findings to 2.
+- Years are written as years in findings (1993, not 1,993).
+- Numbers keep 4 significant digits (a density of 1.00369 reads 1.004, not 1), as the evidence table already did.
+
+Rule set version 1.4. The 19 datasets checked for 1.5.0 and 1.6.0 were re-run: only number formatting changed, plus one thin group difference in the German credit file (12 vs 9 rows) that no longer passes the rank test. Details are in [docs/INSIGHTS.md](docs/INSIGHTS.md).
+
+Main also includes dependency updates since 1.6.0: Next.js 16.5.0, lossless-json 4.3.4, and annotated-doc 0.0.7, anyio 4.16.0, typing-inspection 0.4.5 and click 8.5.1 in the bundled runtime.
+
 ## 1.6.0 — 6 December 2026
 
 ### Insights catch placeholder codes and capped values

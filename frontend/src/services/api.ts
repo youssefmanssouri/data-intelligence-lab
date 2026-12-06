@@ -292,7 +292,7 @@ function dataset(value: unknown): Dataset {
 const SEVERITIES: ReadonlySet<string> = new Set(["high", "medium", "info"]);
 const EVIDENCE_LIMIT = 20;
 type EvidenceKind = "count" | "share" | "number" | "signed" | "text";
-// Labels for the evidence keys that core/insights.py emits (rule set 1.3).
+// Labels for the evidence keys that core/insights.py emits (rule set 1.4).
 // Unknown keys are still shown, under a label derived from the key.
 const EVIDENCE_LABELS: Record<string, readonly [string, EvidenceKind]> = {
   row_count: ["Rows in the file", "count"],
@@ -307,8 +307,9 @@ const EVIDENCE_LABELS: Record<string, readonly [string, EvidenceKind]> = {
   values_examined: ["Values examined", "count"],
   below_fence: ["Below the lower limit", "count"],
   above_fence: ["Above the upper limit", "count"],
-  lower_fence: ["Lower limit (Q1 \u2212 1.5 \u00d7 IQR)", "number"],
-  upper_fence: ["Upper limit (Q3 + 1.5 \u00d7 IQR)", "number"],
+  lower_fence: ["Lower limit (Q1 \u2212 k \u00d7 IQR)", "number"],
+  upper_fence: ["Upper limit (Q3 + k \u00d7 IQR)", "number"],
+  iqr_factor: ["k (1.5; 3 below 30 values)", "number"],
   most_extreme: ["Most extreme value", "number"],
   mean: ["Mean", "number"],
   median: ["Median", "number"],

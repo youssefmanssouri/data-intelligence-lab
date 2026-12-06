@@ -27,7 +27,7 @@ import re
 import time
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-METHOD_VERSION = "1.3"
+METHOD_VERSION = "1.4"
 
 # ---------------------------------------------------------------------------
 # Thresholds (documented in docs/INSIGHTS.md; changing one changes METHOD_VERSION)
@@ -36,6 +36,8 @@ MISSING_INFO = 0.05          # report a column from 5% missing
 MISSING_MEDIUM = 0.20
 MISSING_HIGH = 0.50
 ID_MIN_ROWS = 10             # an all-unique column is called an identifier from 10 rows
+FREE_TEXT_MIN_LENGTH = 40    # a unique text column averaging 40+ characters...
+FREE_TEXT_MIN_WORDS = 4      # ...whose values are mostly 4+ words is prose, not an identifier
 ID_MIN_DENSITY = 0.5         # ...an integer one only if near-sequential or named like an id
 ID_NAME_WORDS = {"id", "key", "code", "no", "nr", "num", "number", "ref", "uuid", "guid"}
 PLACEHOLDER_CODES = {-1, -9, -99, -999, -9999, 99, 999, 9999, 99999, 999999}
@@ -45,6 +47,8 @@ CAP_MIN_SHARE = 0.02         # the maximum must hold at least 2% of the values..
 CAP_MIN_ROWS = 10
 CAP_FACTOR = 5               # ...and at least 5x as many as the values just below it
 OUTLIER_MIN_VALUES = 8       # Tukey screening needs at least 8 values
+OUTLIER_SMALL_SAMPLE = 30    # below 30 values, only Tukey's "far out" values (3 x IQR) count:
+OUTLIER_FAR_FACTOR = 3.0     # in 20 values, one just past 1.5 x IQR is ordinary noise
 OUTLIER_MEDIUM_SHARE = 0.01  # outliers are "medium" when at least 1% of values
 OUTLIER_GROUP_SHARE = 0.10   # above 10% the "outliers" are a second group or long tail, not errors
 OUTLIER_MIN_DISTINCT = 10    # below this, only values that occur once can be outliers:
@@ -68,6 +72,8 @@ CORR_MAX_RESULTS = 5
 GROUP_MAX_CATEGORIES = 20
 GROUP_MIN_PER_CATEGORY = 5
 GROUP_MIN_RATIO = 2.0        # report when both median and mean of one group are >= 2x another's
+GROUP_ALPHA = 0.01           # ...and a rank test says the two groups differ beyond chance, at 1%
+                             # after allowing for every pair of groups that could have been picked
 GROUP_MAX_PAIRS = 100        # categorical x numeric combinations examined
 GROUP_MAX_RESULTS = 3
 MAX_COLUMNS_SCANNED = 100    # value-based rules look at the first 100 columns
@@ -99,12 +105,22 @@ def fmt_number(value: float | int) -> str:
         return str(value)
     if isinstance(value, int) or (isinstance(value, float) and value.is_integer() and abs(value) < 1e15):
         return f"{int(value):,}"
-    magnitude = abs(value)
-    if magnitude >= 1000:
-        return f"{value:,.1f}"
-    if magnitude >= 1:
-        return f"{value:,.2f}".rstrip("0").rstrip(".")
-    return f"{value:.4g}"
+    if abs(value) >= 1000:
+        text = f"{value:,.1f}"
+        return text[:-2] if text.endswith(".0") else text
+    return f"{value:.4g}"  # 4 significant digits, as in the app's evidence table (1.004, 156.8)
+
+
+def _is_year_column(name: str) -> bool:
+    return "year" in _name_words(name) or "yr" in _name_words(name)
+
+
+def _fmt_value(name: str, value: float | int) -> str:
+    """fmt_number, except that years in a year column are written as years (1993, not 1,993)."""
+    if (_is_year_column(name) and not isinstance(value, bool) and float(value).is_integer()
+            and 1000 <= abs(value) <= 9999):
+        return str(int(value))
+    return fmt_number(value)
 
 
 def fmt_pct(share: float) -> str:
@@ -224,11 +240,27 @@ def _looks_like_integer_id(col: Mapping[str, Any]) -> bool:
     return span > 0 and distinct / span >= ID_MIN_DENSITY  # 100001, 100002, ... rather than a measurement
 
 
-def _rule_identifier(col: Mapping[str, Any], row_count: int) -> List[Dict[str, Any]]:
+def _looks_like_free_text(col: Mapping[str, Any], values: Optional[Sequence[Any]]) -> bool:
+    """Long values that are mostly several words: sentences or descriptions, not keys."""
+    try:
+        avg_length = float((col.get("stats") or {}).get("avg_length") or 0)
+    except (TypeError, ValueError):
+        return False
+    texts = [v for v in values or () if isinstance(v, str) and v]
+    if avg_length < FREE_TEXT_MIN_LENGTH or not texts:
+        return False
+    wordy = sum(1 for v in texts if len(v.split()) >= FREE_TEXT_MIN_WORDS)
+    return wordy * 2 > len(texts)
+
+
+def _rule_identifier(col: Mapping[str, Any], row_count: int,
+                     values: Optional[Sequence[Any]] = None) -> List[Dict[str, Any]]:
     if not col.get("is_unique") or row_count < ID_MIN_ROWS or col.get("inferred_type") not in ("integer", "string"):
         return []
     if col.get("inferred_type") == "integer" and not _looks_like_integer_id(col):
         return []  # a unique measurement (trading volume) is not an identifier
+    if col.get("inferred_type") == "string" and _looks_like_free_text(col, values):
+        return []  # every sentence differs, but a description does not label a row
     name = col["name"]
     return [_insight(
         "IDENTIFIER_COLUMN", "info", f"'{name}' is unique in every row; it looks like an identifier.",
@@ -266,7 +298,8 @@ def _rule_outliers(name: str, values: Sequence[Any]) -> List[Dict[str, Any]]:
     iqr = q3 - q1
     if iqr <= 0:
         return []
-    low_fence, high_fence = q1 - 1.5 * iqr, q3 + 1.5 * iqr
+    factor = OUTLIER_FAR_FACTOR if n < OUTLIER_SMALL_SAMPLE else 1.5
+    low_fence, high_fence = q1 - factor * iqr, q3 + factor * iqr
     if len(set(numbers)) < OUTLIER_MIN_DISTINCT:
         counts = Counter(numbers)
         flagged = [v for v in numbers if (v < low_fence or v > high_fence) and counts[v] == 1]
@@ -281,34 +314,36 @@ def _rule_outliers(name: str, values: Sequence[Any]) -> List[Dict[str, Any]]:
     severity = "medium" if share >= OUTLIER_MEDIUM_SHARE else "info"
     if above and below:
         where = "unusually high and low values"
-        bound = f"values below {fmt_number(low_fence)} or above {fmt_number(high_fence)}"
+        bound = f"values below {_fmt_value(name, low_fence)} or above {_fmt_value(name, high_fence)}"
     elif above:
         where = "unusually high values"
-        bound = f"values above {fmt_number(high_fence)}"
+        bound = f"values above {_fmt_value(name, high_fence)}"
     else:
         where = "unusually low values"
-        bound = f"values below {fmt_number(low_fence)}"
+        bound = f"values below {_fmt_value(name, low_fence)}"
     extreme = max(flagged) if above else min(flagged)
     flagged_set = Counter(flagged)
     inliers = [v for v in numbers if not flagged_set[v]]
     evidence = {"below_fence": below, "above_fence": above, "values_screened": n,
-                "lower_fence": low_fence, "upper_fence": high_fence, "most_extreme": extreme}
+                "lower_fence": low_fence, "upper_fence": high_fence, "iqr_factor": factor,
+                "most_extreme": extreme}
     if share > OUTLIER_GROUP_SHARE:
         side = "high" if above >= below else "low"
         return [_insight(
             "SEPARATE_VALUE_GROUP", "info",
             f"'{name}' has a long tail or a separate group of {side} values: {fmt_pct(share)} of values "
-            f"({fmt_number(count)} of {fmt_number(n)} examined) lie far from the middle half, up to {fmt_number(extreme)}.",
-            f"Most values lie between {fmt_number(inliers[0])} and {fmt_number(inliers[-1])}. When this many values "
+            f"({fmt_number(count)} of {fmt_number(n)} examined) lie far from the middle half, up to {_fmt_value(name, extreme)}.",
+            f"Most values lie between {_fmt_value(name, inliers[0])} and {_fmt_value(name, inliers[-1])}. When this many values "
             "are far out, the column often mixes different kinds of rows (for example two price levels or units). "
             "Compare it across categories before relying on one average.",
             [name], evidence, rank=share)]
     return [_insight(
         "OUTLIERS", severity,
         f"'{name}' has {where}: {fmt_pct(share)} of values ({fmt_number(count)} of {fmt_number(n)} examined) "
-        f"fall outside the typical range; the most extreme is {fmt_number(extreme)}.",
-        f"The other values lie between {fmt_number(inliers[0])} and {fmt_number(inliers[-1])}; {bound} "
-        "(1.5 x the interquartile range beyond the middle half) count as unusual. Check whether the extremes "
+        f"fall outside the typical range; the most extreme is {_fmt_value(name, extreme)}.",
+        f"The other values lie between {_fmt_value(name, inliers[0])} and {_fmt_value(name, inliers[-1])}; {bound} "
+        f"({fmt_number(factor)} x the interquartile range beyond the middle half"
+        f"{'; a stricter limit because few values were examined' if factor != 1.5 else ''}) count as unusual. Check whether the extremes "
         "are real or entry errors before using totals and averages.",
         [name], evidence, rank=share)]
 
@@ -333,7 +368,7 @@ def _rule_skew(name: str, values: Sequence[Any]) -> List[Dict[str, Any]]:
     return [_insight(
         "SKEWED_DISTRIBUTION", "info",
         f"'{name}' is skewed: a few {'large' if high else 'small'} values pull the average "
-        f"{'up' if high else 'down'} (mean {fmt_number(mean)}, median {fmt_number(median)}).",
+        f"{'up' if high else 'down'} (mean {_fmt_value(name, mean)}, median {_fmt_value(name, median)}).",
         "For skewed data the median describes a typical row better than the mean.",
         [name], {"mean": mean, "median": median, "skewness": round(g1, 3), "values_examined": n},
         rank=abs(g1))]
@@ -408,7 +443,7 @@ def _rule_piled_extremes(name: str, values: Sequence[Any]) -> Tuple[List[Dict[st
             share = c / n
             return [_insight(
                 "CAPPED_VALUE", "medium",
-                f"'{name}' has {fmt_number(c)} rows at exactly its maximum, {fmt_number(hi)} ({fmt_pct(share)}); the "
+                f"'{name}' has {fmt_number(c)} rows at exactly its maximum, {_fmt_value(name, hi)} ({fmt_pct(share)}); the "
                 "values look capped at that limit.",
                 "A pile-up at the maximum usually means larger values were cut off when the data was collected or "
                 "exported, so the true average and spread are higher than they appear.",
@@ -504,6 +539,31 @@ def _looks_like_code(numbers: Sequence[float]) -> bool:
             and max(distinct) - min(distinct) + 1 <= OUTLIER_MIN_DISTINCT)
 
 
+def _rank_test_p(a: Sequence[float], b: Sequence[float]) -> float:
+    """Two-sided p-value of the Mann-Whitney U test (normal approximation, tie and continuity corrected)."""
+    n1, n2 = len(a), len(b)
+    pooled = sorted([(v, 0) for v in a] + [(v, 1) for v in b])
+    rank_sum_a = 0.0
+    tie_term = 0.0
+    i = 0
+    while i < len(pooled):
+        j = i
+        while j + 1 < len(pooled) and pooled[j + 1][0] == pooled[i][0]:
+            j += 1
+        rank = (i + j) / 2 + 1  # average rank of a run of ties
+        t = j - i + 1
+        tie_term += t ** 3 - t
+        rank_sum_a += rank * sum(1 for k in range(i, j + 1) if pooled[k][1] == 0)
+        i = j + 1
+    u = rank_sum_a - n1 * (n1 + 1) / 2
+    n = n1 + n2
+    variance = n1 * n2 / 12 * ((n + 1) - tie_term / (n * (n - 1)))
+    if variance <= 0:
+        return 1.0
+    z = max(abs(u - n1 * n2 / 2) - 0.5, 0.0) / math.sqrt(variance)
+    return math.erfc(z / math.sqrt(2))
+
+
 def _rule_group_differences(categorical: Sequence[str], numeric: Sequence[str],
                             values: Mapping[str, Sequence[Any]], budget: _Budget) -> List[Dict[str, Any]]:
     found = []
@@ -535,7 +595,12 @@ def _rule_group_differences(categorical: Sequence[str], numeric: Sequence[str],
             hi = max(medians, key=lambda k: (medians[k], str(k)))
             lo = min(medians, key=lambda k: (medians[k], str(k)))
             ratio = medians[hi] / medians[lo]
-            if ratio >= GROUP_MIN_RATIO and means[hi] / means[lo] >= GROUP_MIN_RATIO:
+            # The highest and lowest of many small groups differ a lot by chance (lucky numbers by
+            # lucky time), so the two groups must also differ in a rank test, corrected for the
+            # k(k-1)/2 pairs of groups that could have been the extremes.
+            pairs = len(groups) * (len(groups) - 1) / 2
+            if (ratio >= GROUP_MIN_RATIO and means[hi] / means[lo] >= GROUP_MIN_RATIO
+                    and _rank_test_p(groups[hi], groups[lo]) < GROUP_ALPHA / pairs):
                 found.append((ratio, cat, num, hi, lo, medians[hi], medians[lo], len(groups[hi]), len(groups[lo])))
     found.sort(key=lambda t: (-t[0], t[1], t[2]))
     best: Dict[str, Tuple[Any, ...]] = {}
@@ -592,7 +657,7 @@ def generate_insights(
     for col in columns:
         items += _rule_missing(col)
         items += _rule_constant(col)
-        items += _rule_identifier(col, row_count)
+        items += _rule_identifier(col, row_count, values.get(col.get("name")))
         items += _rule_date_range(col)
 
     scanned = [c for c in columns if c.get("name") in values][:MAX_COLUMNS_SCANNED]
