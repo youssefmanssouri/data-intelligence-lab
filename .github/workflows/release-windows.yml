@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version; must equal backend/version.py (for example 1.6.0)"
+        description: "Release version; must equal backend/version.py (for example 1.7.0)"
         required: true
         type: string
       create_draft:
@@ -44,10 +44,10 @@ env:
   NODE_ZIP_SHA256: 4a191082e9706866830379d577d2cc8a50c776fcd9436a8d061b063ed0d9a0e3
   NEXT_TELEMETRY_DISABLED: "1"
   # The published release that the new installer must upgrade in place (upgrade test).
-  UPGRADE_FROM_TAG: v1.5.0
-  UPGRADE_FROM_VERSION: 1.5.0
-  UPGRADE_FROM_SETUP: DataIntelligenceLab-Setup-1.5.0.exe
-  UPGRADE_FROM_SHA256: 2e5a903614508c202a9d7cd13095f4a1dcd0d19c8fe58c1d1389914c24f3d1bb
+  UPGRADE_FROM_TAG: v1.6.0
+  UPGRADE_FROM_VERSION: 1.6.0
+  UPGRADE_FROM_SETUP: DataIntelligenceLab-Setup-1.6.0.exe
+  UPGRADE_FROM_SHA256: 48a78bbd3fe30171cf453c77973017fe50d8dfe2e6075099fc8d3fafb70f6230
   # SETUP_NAME and RELEASE_TAG are set by the preflight step from the requested version.
 
 

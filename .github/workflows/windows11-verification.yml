@@ -13,14 +13,14 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Published release to verify (for example v1.5.0)"
+        description: "Published release to verify (for example v1.7.0)"
         required: true
-        default: "v1.5.0"
+        default: "v1.7.0"
         type: string
       upgrade_from:
-        description: "Earlier published release to upgrade from (for example v1.4.0)"
+        description: "Earlier published release to upgrade from (for example v1.6.0)"
         required: true
-        default: "v1.4.0"
+        default: "v1.6.0"
         type: string
 
 permissions:
