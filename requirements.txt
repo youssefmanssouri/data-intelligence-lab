@@ -23,5 +23,5 @@ fastapi>=0.115.0,<1.0.0
 # upload-spool cleanup tests fail before 1.6.0, and 1.6.0 emits an anyio
 # deprecation warning; 1.7.0 is the oldest release verified to pass cleanly.
 starlette>=1.7.0,<2.0.0
-uvicorn>=0.30.0,<1.0.0
+uvicorn>=0.55.0,<1.0.0
 python-multipart>=0.0.9,<1.0.0
