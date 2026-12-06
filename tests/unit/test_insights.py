@@ -49,7 +49,7 @@ def run(columns, values=None, row_count=100, duplicates=0, **kw):
 def test_number_and_percent_formatting():
     assert fmt_number(1234567) == "1,234,567"
     assert fmt_number(12.0) == "12"
-    assert fmt_number(3.14159) == "3.14"
+    assert fmt_number(3.14159) == "3.142"
     assert fmt_number(0.012345) == "0.01235"
     assert fmt_number(12345.678) == "12,345.7"
     assert fmt_pct(0.5) == "50%"
@@ -437,3 +437,71 @@ def test_no_group_ratio_for_class_codes():
     result = run([col("class", "string", distinct=3), col("pclass", "integer", distinct=3)],
                  {"class": cls, "pclass": pclass}, row_count=60)
     assert by_code(result, "GROUP_DIFFERENCE") == []
+
+
+# ---------------------------------------------------------------- lessons from random public files (rule set 1.4)
+
+def test_free_text_is_not_an_identifier():
+    # Horoscope: every 'description' is a different sentence; that is text, not a key.
+    sentences = [f"You will meet someone new on day {i} and it will go well." for i in range(30)]
+    text_col = col("description", "string", total=30, distinct=30, unique=True,
+                   stats={"min_length": 50, "max_length": 60, "avg_length": 55.0})
+    assert by_code(run([text_col], {"description": sentences}, row_count=30), "IDENTIFIER_COLUMN") == []
+    # Short labels and codes, even with a space, still are identifiers.
+    label = col("bigram", "string", total=30, distinct=30, unique=True,
+                stats={"min_length": 8, "max_length": 20, "avg_length": 12.0})
+    labels = ["data science", "machine learning", "deep learning"] + [f"term {i}" for i in range(27)]
+    assert by_code(run([label], {"bigram": labels}, row_count=30), "IDENTIFIER_COLUMN") != []
+    sku = col("sku", "string", total=30, distinct=30, unique=True,
+              stats={"min_length": 64, "max_length": 64, "avg_length": 64.0})
+    hashes = [f"{i:064x}" for i in range(30)]
+    assert by_code(run([sku], {"sku": hashes}, row_count=30), "IDENTIFIER_COLUMN") != []
+
+
+def test_no_group_difference_from_many_tiny_groups():
+    # Horoscope: lucky numbers 1-99 split over 18 lucky times of 5 rows each. The highest and
+    # lowest of 18 tiny groups always differ a lot by chance.
+    groups, numbers = [], []
+    pattern = [37, 52, 45, 61, 40]
+    for g in range(18):
+        groups += [f"{g}pm"] * 5
+        numbers += pattern
+    groups += ["12am"] * 5 + ["9am"] * 5
+    numbers += [70, 75, 78, 85, 90] + [10, 12, 14, 16, 20]
+    cols = [col("lucky_time", "string", distinct=20), col("lucky_number", "integer", distinct=60)]
+    result = run(cols, {"lucky_time": groups, "lucky_number": numbers}, row_count=len(groups))
+    assert by_code(result, "GROUP_DIFFERENCE") == []
+
+
+def test_a_clear_group_difference_with_enough_rows_is_still_reported():
+    groups = ["North"] * 40 + ["South"] * 40 + ["East"] * 40
+    revenue = [100.0 + i for i in range(40)] + [300.0 + i for i in range(40)] + [150.0 + i for i in range(40)]
+    cols = [col("region", "string", distinct=3), col("revenue", distinct=120)]
+    item = by_code(run(cols, {"region": groups, "revenue": revenue}, row_count=120), "GROUP_DIFFERENCE")[0]
+    assert item["evidence"]["highest_group"] == "South" and item["evidence"]["lowest_group"] == "North"
+
+
+def test_small_samples_need_far_out_values_to_be_outliers():
+    # A 20-row embedding dimension: one value just past the 1.5 x IQR fence is ordinary noise.
+    dim = [-0.21, -0.15, -0.12, -0.1, -0.08, -0.05, -0.03, -0.01, 0.0, 0.02,
+           0.03, 0.05, 0.06, 0.08, 0.1, 0.11, 0.13, 0.15, 0.18, 0.42]
+    assert by_code(run([col("c_10", distinct=20)], {"c_10": dim}, row_count=20), "OUTLIERS") == []
+    # A typo in a small column is still caught.
+    prices = [9.99, 10.5, 11.0, 12.0, 9.5, 10.0, 11.5, 12.5, 10.25, 11.25,
+              9.75, 10.75, 11.75, 12.25, 10.1, 11.1, 12.1, 9.9, 10.9, 999.0]
+    item = by_code(run([col("price", distinct=20)], {"price": prices}, row_count=20), "OUTLIERS")[0]
+    assert item["evidence"]["most_extreme"] == 999.0
+
+
+def test_years_are_written_without_thousands_separators():
+    years = [2013, 2014, 2015, 2016] * 10 + [2012, 2011, 2010, 2009] * 3 + [1993]
+    item = by_code(run([col("dob_year", "integer", distinct=9)], {"dob_year": years}, row_count=53), "OUTLIERS")[0]
+    assert "the most extreme is 1993." in item["title"]
+    assert "1,993" not in item["title"] + item["detail"]
+
+
+def test_numbers_near_one_keep_four_significant_digits():
+    assert fmt_number(1.00369) == "1.004"
+    assert fmt_number(0.99007) == "0.9901"
+    assert fmt_number(3274.04) == "3,274"
+    assert fmt_number(156.759) == "156.8"
